@@ -10,6 +10,12 @@ work before licence/oracle review. For v1.0.0, remaining candidate entries are
 marked as deferred and are outside the release unless explicitly generated for
 repair work.
 
+Generated Dockerfiles prebuild the upstream support module and any other
+external imports in `Target.lean` before pruning upstream sources. The image
+build then runs `lake build +FormalConjecturesBench.Target` as `ubuntu`
+after copying the task and setting permissions, so unavailable dependencies
+fail the Docker build.
+
 ## Lean 4.33.1 from a local checkout
 
 The default Formal Conjectures commit is `d0fda0934a9d758a213534fe0c14936c4386f777`.
