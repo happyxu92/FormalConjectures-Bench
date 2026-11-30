@@ -1,0 +1,59 @@
+generators/README.md
+  s_c28941a14c6aa7::t_966fd781273ad1 57,59-79
+generators/test_generate_tasks.py
+  s_c28941a14c6aa7::t_4315656a6cf352 142-169
+  s_c28941a14c6aa7::t_e6c9bf62e589ca 5,224-242,245-251,253-260,287-297
+  s_c28941a14c6aa7::t_b422d981fae2f7 243-244,252
+  s_c28941a14c6aa7::t_fa49282b4bbc22 6,122-123,128-140,170,177-178,184,187,189,191-192,196-223,261-263,265-286
+generators/templates/TrustedSpec.Dockerfile.tmpl
+  s_c28941a14c6aa7::t_0ae462f3bc882c 1-7
+generators/generate_tasks.py
+  s_c28941a14c6aa7::t_555b0822fe2045 29,1086,1121-1127,1139,1153
+generators/templates/KernelCheck.lean.tmpl
+  s_c28941a14c6aa7::t_f2e3a5b9430582 153,156
+  s_c28941a14c6aa7::t_be163daf165877 77,105,110,117,145,165
+  s_c28941a14c6aa7::t_1a4e7a32777729 87,108
+  s_c28941a14c6aa7::t_3ca13859b087c7 1-76,78-86,88-104,106-107,109,111-116,118-138,140-144,146-152,158-163,166-168
+  s_c28941a14c6aa7::t_9374dc686c0fba 139,164
+  s_c28941a14c6aa7::t_0a92b46913cf50 154-155,157
+generators/templates/LeanBase.Dockerfile.tmpl
+  s_c28941a14c6aa7::t_ae03e203185d0f 37
+  s_c28941a14c6aa7::t_7fab5bea125a06 1-36,38-46
+generators/templates/Dockerfile.tmpl
+  s_c28941a14c6aa7::t_7150ae60fac6b6 1,23
+  s_c28941a14c6aa7::t_4999413ca24dfe 24
+generators/templates/instruction.md.tmpl
+  s_c28941a14c6aa7::t_655a76cc94c4dd 40-42
+generators/templates/Verifier.Dockerfile.tmpl
+  s_c28941a14c6aa7::t_358a75047c5518 3-4,12-13
+  s_c28941a14c6aa7::t_0cb3974b8ef28e 1-2,5-11
+generators/templates/test_target.py.tmpl
+  s_c28941a14c6aa7::t_9a1a1de12da487 7,19-21,37-42,81-83,90,128,130,203-204,253-254,262-265,280-281,283-289,291-292,297-315,318-319,321-325,327-329,331,333,338-344,346-352,354-355
+  s_c28941a14c6aa7::t_be35b662310f55 274
+  s_c28941a14c6aa7::t_4805285ef7f7bc 326
+  s_c28941a14c6aa7::t_00ca06ce7ccdaf 268-273,275-276,282,290
+  s_c28941a14c6aa7::t_d816a2e03d4389 266-267
+generators/templates/task.toml.tmpl
+  s_c28941a14c6aa7::t_4ee68364fe1aa5 3,23,26,29-35
+  s_c28941a14c6aa7::t_6349c46d7f3af0 36
+generators/templates/test.sh.tmpl
+  s_c28941a14c6aa7::t_1d2cc34e4efd17 3,6-10,16-26
+  s_c28941a14c6aa7::t_145ac1699f13a4 11-15
+  s_c28941a14c6aa7::t_cec3dcf26b7d29 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "1ada8407f45ced12225c6c5064ff650b90440fe4",
+  "prompts": {},
+  "sessions": {
+    "s_c28941a14c6aa7": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "01a22c1f-7891-7292-adf6-bf731c67a9fc",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "xuhuan <weihuan.xh@antgroup.com>"
+    }
+  }
+}
