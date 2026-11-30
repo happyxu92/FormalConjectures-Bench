@@ -26,6 +26,7 @@ EXPECTED_THEOREM_NAME = "formal_conjectures_bench_expected_type"
 REFUTATION_STATEMENT_NAME = "formal_conjectures_bench_statement"
 REFUTATION_THEOREM_NAME = "formal_conjectures_bench_refutation"
 ALLOWED_AXIOMS = ["propext", "Classical.choice", "Quot.sound"]
+AXIOM_AUDIT_RECEIPT = ".fcb-axiom-audit.ok"
 LEGACY_IMPORT = "FormalConjectures.Util.ProblemImports"
 MODERN_IMPORT = "FormalConjecturesUtil"
 SUBMISSION_IMPORT = "FormalConjecturesBench.Submission"
@@ -1081,7 +1082,8 @@ def generate_task(
         "lean_toolchain": source_metadata.get("lean_toolchain", ""),
         "mathlib_commit": source_metadata.get("mathlib_commit", ""),
         "benchmark_bucket": bucket,
-        "allowed_axioms_json": json.dumps(ALLOWED_AXIOMS),
+        "allowed_axioms_lean": ", ".join(f"`{name}" for name in ALLOWED_AXIOMS),
+        "axiom_audit_receipt": AXIOM_AUDIT_RECEIPT,
         "allowed_axioms_text": ", ".join(f"`{name}`" for name in ALLOWED_AXIOMS),
         "expected_prefix_sha256": sha256_text(frozen_prefix),
         "expected_header_literal": repr(header),
@@ -1128,6 +1130,7 @@ def generate_task(
     write(task_dir / "environment" / "data" / "check.sh", render_template("check.sh.tmpl", values), executable=True)
     write(task_dir / "environment" / "data" / "checker" / "test_target.py", render_template("test_target.py.tmpl", values))
     write(task_dir / "environment" / "data" / "checker" / "GoldenCheck.lean", render_template("GoldenCheck.lean.tmpl", values))
+    write(task_dir / "environment" / "data" / "checker" / "AxiomAudit.lean", render_template("AxiomAudit.lean.tmpl", values))
     write(task_dir / "environment" / "data" / "checker" / "golden_env" / "lakefile.toml", render_template("lakefile.toml.tmpl", values))
     write(task_dir / "environment" / "data" / "checker" / "golden_env" / "lake-manifest.json", bench_lake_manifest(source_root))
     write(task_dir / "environment" / "data" / "checker" / "golden_env" / "lean-toolchain", values["lean_toolchain"] + "\n")
@@ -1141,6 +1144,7 @@ def generate_task(
     write(task_dir / "tests" / "test.sh", render_template("test.sh.tmpl", values), executable=True)
     write(task_dir / "tests" / "test_target.py", render_template("test_target.py.tmpl", values))
     write(task_dir / "tests" / "GoldenCheck.lean", render_template("GoldenCheck.lean.tmpl", values))
+    write(task_dir / "tests" / "AxiomAudit.lean", render_template("AxiomAudit.lean.tmpl", values))
     write(task_dir / "tests" / "golden_env" / "lakefile.toml", render_template("lakefile.toml.tmpl", values))
     write(task_dir / "tests" / "golden_env" / "lake-manifest.json", bench_lake_manifest(source_root))
     write(task_dir / "tests" / "golden_env" / "lean-toolchain", values["lean_toolchain"] + "\n")

@@ -1,10 +1,13 @@
 import io
+import os
 import runpy
 import shlex
 import unittest
 from contextlib import redirect_stderr
 from pathlib import Path
+from subprocess import CompletedProcess
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from generate_tasks import add_submission_import, generate_task, open_context, render_template, required_closers
 
@@ -59,7 +62,8 @@ class LeanModuleTests(unittest.TestCase):
 
 
 def generate_fixture_task(
-    root: Path, prefix: str, *, modern: bool = False, theorem_header: str = "theorem fixture : True"
+    root: Path, prefix: str, *, modern: bool = False, theorem_header: str = "theorem fixture : True",
+    namespace: tuple[str, ...] = (),
 ) -> Path:
     source = root / "upstream"
     source.mkdir()
@@ -76,7 +80,8 @@ def generate_fixture_task(
         "source_file": "Fixture.lean",
         "attribute_line": prefix_lines + 1,
         "declaration_line": prefix_lines + 2,
-        "theorem_name": "fixture",
+        "theorem_name": ".".join((*namespace, "fixture")),
+        "namespace": list(namespace),
     }
     generate_task(
         instance, source, root, root / "tasks", {"formal_conjectures_remote": "https://example.com/upstream"}, None
@@ -110,6 +115,87 @@ class UnicodeHeaderTests(unittest.TestCase):
                             check(text)
                         self.assertEqual(rejected.exception.code, 1)
                         self.assertEqual(errors.getvalue().strip(), message)
+
+
+class AxiomAuditTests(unittest.TestCase):
+    def test_exported_audits_match_and_keep_the_qualified_name(self):
+        with TemporaryDirectory() as directory:
+            task = generate_fixture_task(
+                Path(directory), "import Lean\nnamespace Bench.«audit.fixture»", namespace=("Bench", "«audit.fixture»")
+            )
+            audit = (task / "tests/AxiomAudit.lean").read_bytes()
+            self.assertEqual(audit, (task / "environment/data/checker/AxiomAudit.lean").read_bytes())
+            self.assertIn("let target : Name := `Bench.«audit.fixture».fixture", audit.decode("utf-8"))
+
+    def test_checker_rejects_success_without_a_fresh_audit_receipt(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            task = generate_fixture_task(root, "import Lean")
+            tests = task / "tests"
+            with patch.dict(os.environ, {"FCB_TESTS_DIR": str(tests)}):
+                checker = runpy.run_path(str(tests / "test_target.py"))
+            check = checker["check_axioms"]
+            (root / checker["AXIOM_AUDIT_RECEIPT"]).write_bytes(b"ok\n")
+            with patch.dict(check.__globals__, {"run": lambda *args, **kwargs: CompletedProcess([], 0, "")}):
+                errors = io.StringIO()
+                with redirect_stderr(errors), self.assertRaises(SystemExit) as rejected:
+                    check(root)
+                self.assertEqual(rejected.exception.code, 1)
+                self.assertIn("Lean axiom audit did not complete", errors.getvalue())
+
+    @unittest.skipUnless(os.environ.get("FCB_TEST_LEAN_TOOLCHAIN"), "Set FCB_TEST_LEAN_TOOLCHAIN for Lean integration")
+    def test_checker_audits_transitive_axioms_without_the_source_scan(self):
+        toolchain = os.environ["FCB_TEST_LEAN_TOOLCHAIN"]
+        cases = [
+            ("no axioms", "@[simp] theorem helper : True := True.intro", "theorem fixture : True := helper", None),
+            ("allowed axiom", "", "theorem fixture (p q : Prop) (h : p ↔ q) : p = q := propext h", None),
+            ("attributed axiom", "@[simp] axiom «does not depend on any axioms» : True",
+             "theorem fixture : True := «does not depend on any axioms»", "«does not depend on any axioms»"),
+            ("same-line namespace", "namespace Hidden axiom «does not depend on any axioms» : True\nend Hidden",
+             "theorem fixture : True := Hidden.«does not depend on any axioms»", "Hidden.«does not depend on any axioms»"),
+            ("private axiom via helper", "private axiom bad : True\ntheorem helper : True := bad",
+             "theorem fixture : True := helper", "bad"),
+            ("sorry dependency", "", "theorem fixture : True := by sorry", "sorryAx"),
+            ("missing target", "", "theorem other : True := True.intro", "Axiom audit could not find"),
+        ]
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            task = generate_fixture_task(
+                root, "import Lean\nnamespace Bench.«audit.fixture»", namespace=("Bench", "«audit.fixture»")
+            )
+            tests = task / "tests"
+            with patch.dict(os.environ, {"FCB_TESTS_DIR": str(tests)}):
+                checker = runpy.run_path(str(tests / "test_target.py"))
+            for modern in (False, True):
+                for i, (case, submission, target, forbidden) in enumerate(cases):
+                    with self.subTest(case=case, modern=modern):
+                        project = root / f"project-{modern}-{i}"
+                        modules = project / "FormalConjecturesBench"
+                        modules.mkdir(parents=True)
+                        (project / "lakefile.toml").write_text(
+                            'name = "fixture"\n[[lean_lib]]\nname = "FormalConjecturesBench"\n', encoding="utf-8"
+                        )
+                        (project / "lean-toolchain").write_text(toolchain + "\n", encoding="utf-8")
+                        module = "module\n" if modern else ""
+                        section = "@[expose] public section\n" if modern else ""
+                        (modules / "Submission.lean").write_text(
+                            f"{module}import Lean\n{section}{submission}\n", encoding="utf-8"
+                        )
+                        (modules / "Target.lean").write_text(
+                            f"{module}import FormalConjecturesBench.Submission\n{section}"
+                            f"namespace Bench.«audit.fixture»\n{target}\nend Bench.«audit.fixture»\n", encoding="utf-8"
+                        )
+                        checker["check_build"](project)
+                        if forbidden is None:
+                            checker["check_axioms"](project)
+                        else:
+                            errors = io.StringIO()
+                            with redirect_stderr(errors), self.assertRaises(SystemExit) as rejected:
+                                checker["check_axioms"](project)
+                            self.assertEqual(rejected.exception.code, 1)
+                            self.assertIn(forbidden, errors.getvalue())
+                            if case != "missing target":
+                                self.assertIn("Unexpected axioms for Bench.«audit.fixture».fixture", errors.getvalue())
 
 
 class DockerfileTests(unittest.TestCase):

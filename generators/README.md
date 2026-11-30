@@ -53,3 +53,14 @@ stale-output checks:
 make check-generated
 make check-pilot-generated ONLY=<instance_id>
 ```
+
+The official verifier and local `./check.sh` both use the generated
+`AxiomAudit.lean` to check the target's transitive axiom dependencies against
+an allowlist. Regenerate task bundles and rebuild their images to pick up
+checker updates; previously exported bundles do not change automatically.
+
+Run the axiom audit integration tests using the toolchain pinned by your task:
+
+```bash
+FCB_TEST_LEAN_TOOLCHAIN=leanprover/lean4:v4.33.1 python3 -m unittest discover -s generators
+```
