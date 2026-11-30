@@ -1,0 +1,47 @@
+generators/README.md
+  s_60675752d77314::t_f13ed50bfe5f29 26-30,33
+  s_60675752d77314::t_01a9479825c941 15-18,22
+  s_60675752d77314::t_5d700255c333c1 13-14,19-21,23-25,31-32,34-41
+manifest/build_manifest.py
+  s_60675752d77314::t_47f4517064b85d 378-386,389
+  s_60675752d77314::t_efe5f54464883e 126
+manifest/build_v2_candidates.py
+  s_60675752d77314::t_e7b6efcd029054 36,329,474-476,502,509,511-522,546-547,549-555,664-671,675-688,707-709
+  s_60675752d77314::t_0cca8ec10b498f 617-620
+  s_60675752d77314::t_cc6d66ef19bcc4 37,699-702
+generators/templates/Submission.lean.tmpl
+  s_60675752d77314::t_eada03156b54cb 3,5
+README.md
+  s_60675752d77314::t_26778b52856727 131-133
+generators/test_generate_tasks.py
+  s_60675752d77314::t_a61570b7146a47 1-35,38-39,41-44,46-50
+  s_60675752d77314::t_aeecc964defba3 36-37,40,45
+scripts/run_at_upstream_commit.py
+  s_60675752d77314::t_e813cce52c9065 1-50
+Makefile
+  s_60675752d77314::t_009885571f4720 75-79,83-85
+  s_60675752d77314::t_137aecc64b941f 2
+  s_60675752d77314::t_2eb4f1def11e9e 13-16,22,73-74,80-82
+generators/generate_tasks.py
+  s_60675752d77314::t_5a0b46ffff80e4 689,694,696-706,712,716,801,1152-1155
+  s_60675752d77314::t_b39e4ef416a383 1080-1081,1083-1087
+  s_60675752d77314::t_db7b710017b0ac 11,14,29-51,307-308,310-311,313-314,317-318,340,493,980,1020,1025-1031,1073-1079,1082,1113,1132,1158-1167,1175,1187
+generators/templates/Dockerfile.tmpl
+  s_60675752d77314::t_060d8bd65bdaaa 25,29,43,76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "5cec13f2b4990719ba1cfdaf47a72515bed25991",
+  "prompts": {},
+  "sessions": {
+    "s_60675752d77314": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "01a22b86-e4d7-750f-a277-d05433e45d2e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "xuhuan <weihuan.xh@antgroup.com>"
+    }
+  }
+}
