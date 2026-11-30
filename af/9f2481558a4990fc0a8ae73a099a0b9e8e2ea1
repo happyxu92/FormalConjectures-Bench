@@ -1,0 +1,19 @@
+generators/templates/instruction.md.tmpl
+  s_9b678c288b0c4e::t_816a28d269ad4d 46-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "af9f2481558a4990fc0a8ae73a099a0b9e8e2ea1",
+  "prompts": {},
+  "sessions": {
+    "s_9b678c288b0c4e": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "01a22bc0-6951-7292-adf6-bf6d531fa3c6",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "xuhuan <weihuan.xh@antgroup.com>"
+    }
+  }
+}
