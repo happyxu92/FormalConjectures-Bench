@@ -128,6 +128,9 @@ done
 
 ## Regenerating Tasks
 
+To convert a local Formal Conjectures checkout on Lean 4.33.1 without touching
+released tasks, see [the single-task conversion workflow](generators/README.md#lean-4331-from-a-local-checkout).
+
 Clone the pinned Formal Conjectures dependency if it is not already present:
 
 ```bash

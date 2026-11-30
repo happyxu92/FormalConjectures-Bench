@@ -123,7 +123,7 @@ def namespace_stack_before(lines: list[str], one_based_line: int) -> list[str]:
             namespaces.append(name)
             continue
 
-        match = re.match(r"^(?:noncomputable\s+)?section(?:\s+(\S+))?\b", line)
+        match = re.match(r"^(?:@\[.*\]\s+)?(?:(?:public|noncomputable)\s+)*section(?:\s+(\S+))?\b", line)
         if match:
             blocks.append(("section", match.group(1)))
             continue
@@ -375,19 +375,25 @@ def extract_instances(source: Path) -> tuple[list[dict], dict]:
                 }
             )
 
+    metadata = source_metadata(source)
+    metadata.update(
+        candidate_count=len(instances),
+        excluded_count=sum(1 for item in instances if item["inclusion_status"] == "excluded"),
+    )
+    return instances, metadata
+
+
+def source_metadata(source: Path) -> dict:
     lean_toolchain = read_text(source / "lean-toolchain").strip() if (source / "lean-toolchain").exists() else None
     mathlib_input_rev, mathlib_commit = mathlib_info(source)
-    metadata = {
+    return {
         "formal_conjectures_commit": run_git(source, "rev-parse", "HEAD"),
         "formal_conjectures_remote": run_git(source, "config", "--get", "remote.origin.url"),
         "lean_toolchain": lean_toolchain,
         "mathlib_input_rev": mathlib_input_rev,
         "mathlib_commit": mathlib_commit,
         "generated_at": dt.datetime.now(dt.UTC).replace(microsecond=0).isoformat(),
-        "candidate_count": len(instances),
-        "excluded_count": sum(1 for item in instances if item["inclusion_status"] == "excluded"),
     }
-    return instances, metadata
 
 
 def write_pinned_versions(path: Path, metadata: dict) -> None:

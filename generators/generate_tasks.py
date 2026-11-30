@@ -8,8 +8,10 @@ import difflib
 import hashlib
 import json
 import re
+import shlex
 import shutil
 import string
+import subprocess
 import tempfile
 from pathlib import Path
 from typing import Iterable
@@ -24,6 +26,29 @@ EXPECTED_THEOREM_NAME = "formal_conjectures_bench_expected_type"
 REFUTATION_STATEMENT_NAME = "formal_conjectures_bench_statement"
 REFUTATION_THEOREM_NAME = "formal_conjectures_bench_refutation"
 ALLOWED_AXIOMS = ["propext", "Classical.choice", "Quot.sound"]
+LEGACY_IMPORT = "FormalConjectures.Util.ProblemImports"
+MODERN_IMPORT = "FormalConjecturesUtil"
+IMPORT_RE = re.compile(r"^\s*(?:(?:public|meta|all)\s+)*import\s+")
+SECTION_RE = re.compile(r"^(?:@\[.*\]\s+)?(?:(?:public|noncomputable)\s+)*section(?:\s+(\S+))?\b")
+
+
+def modern_checkout(source_root: Path) -> bool:
+    return (source_root / f"{MODERN_IMPORT}.lean").is_file()
+
+
+def checkout_mismatch(source_root: Path, source: dict) -> str | None:
+    toolchain = (source_root / "lean-toolchain").read_text(encoding="utf-8").strip()
+    commit = subprocess.check_output(["git", "-C", str(source_root), "rev-parse", "HEAD"], text=True).strip()
+    packages = json.loads((source_root / "lake-manifest.json").read_text(encoding="utf-8"))["packages"]
+    mathlib = next(package["rev"] for package in packages if package["name"] == "mathlib")
+    for field, actual in [("lean_toolchain", toolchain), ("formal_conjectures_commit", commit), ("mathlib_commit", mathlib)]:
+        if source.get(field) != actual:
+            return f"{field} mismatch: manifest has {source.get(field)!r}, checkout has {actual!r}"
+    if modern_checkout(source_root) and subprocess.check_output(
+        ["git", "-C", str(source_root), "status", "--porcelain"], text=True
+    ):
+        return f"Use a clean Formal Conjectures checkout: {source_root}"
+    return None
 
 
 class LeanCommentStripper:
@@ -279,11 +304,18 @@ def add_submission_import(prefix_lines: list[str]) -> list[str]:
         return prefix_lines
 
     last_import_index: int | None = None
+    module_index: int | None = None
+    stripper = LeanCommentStripper()
     for idx, line in enumerate(prefix_lines):
-        if line.strip().startswith("import "):
+        code = stripper.strip_line(line).strip()
+        if IMPORT_RE.match(code):
             last_import_index = idx
+        elif code == "module":
+            module_index = idx
 
     if last_import_index is None:
+        if module_index is not None:
+            return [*prefix_lines[:module_index + 1], import_line, *prefix_lines[module_index + 1:]]
         return [import_line, "", *prefix_lines]
     return [
         *prefix_lines[: last_import_index + 1],
@@ -305,7 +337,7 @@ def required_closers(lines: Iterable[str]) -> list[str]:
             stack.append(("namespace", match.group(1)))
             continue
 
-        match = re.match(r"^(?:noncomputable\s+)?section(?:\s+(\S+))?\b", line)
+        match = SECTION_RE.match(line)
         if match:
             stack.append(("section", match.group(1)))
             continue
@@ -458,10 +490,7 @@ def active_variable_binders(lines: list[str], header: str) -> str:
         if not stripped:
             continue
 
-        if re.match(r"^namespace\s+(\S+)", stripped) or re.match(
-            r"^(?:noncomputable\s+)?section(?:\s+(\S+))?\b",
-            stripped,
-        ):
+        if re.match(r"^namespace\s+(\S+)", stripped) or SECTION_RE.match(stripped):
             scoped_groups.append([])
             continue
 
@@ -657,23 +686,34 @@ def namespace_block(namespaces: list[str]) -> tuple[str, str]:
     return opening, closing
 
 
-def open_context(lines: list[str]) -> str:
+def open_context(lines: list[str], *, modern: bool = False) -> str:
     """Replay source header context needed to elaborate copied theorem headers."""
     stripper = LeanCommentStripper()
     result: list[str] = []
     seen: set[str] = set()
+    scoped: list[str] = []
     for raw in lines:
-        stripped = stripper.strip_line(raw).strip()
+        code = stripper.strip_line(raw).rstrip()
+        stripped = code.lstrip()
+        if modern:
+            if not stripped or code != stripped:
+                continue
+            if stripped.startswith("open ") and stripped.endswith(" in"):
+                scoped.append(stripped.removesuffix(" in"))
+                continue
+            if stripped.startswith("set_option ") and stripped.endswith(" in"):
+                continue
+            scoped.clear()
         if not (
             stripped.startswith("open ")
             or re.match(r"^(?:local\s+|scoped\s+)?notation\b", stripped)
         ):
             continue
-        line = raw.rstrip()
+        line = code if modern else raw.rstrip()
         if line not in seen:
             result.append(line)
             seen.add(line)
-    return "\n".join(result)
+    return "\n".join([*result, *scoped])
 
 
 def instance_source_file(source_root: Path, workspace_root: Path, instance: dict) -> Path:
@@ -758,7 +798,7 @@ def target_source(
     if minimal_comments:
         generated = minimal_gold_target_text(generated)
     frozen_prefix = generated.split(TARGET_MARKER, 1)[0]
-    return generated, frozen_prefix, header, open_context(prefix_lines)
+    return generated, frozen_prefix, header, open_context(prefix_lines, modern=modern_checkout(source_root))
 
 
 def load_id_file(path: Path | None) -> set[str]:
@@ -937,7 +977,7 @@ def check_generated_tasks(
     workspace_root: Path,
     tasks_dir: Path,
     source_metadata: dict,
-    oracles_dir: Path,
+    oracles_dir: Path | None,
 ) -> bool:
     with tempfile.TemporaryDirectory(prefix="formal-conjectures-bench-generated-") as temp_dir:
         generated_tasks_dir = Path(temp_dir) / "tasks"
@@ -977,13 +1017,18 @@ def generate_task(
     workspace_root: Path,
     tasks_dir: Path,
     source_metadata: dict,
-    oracles_dir: Path,
+    oracles_dir: Path | None,
 ) -> None:
     task_dir = tasks_dir / instance["instance_id"]
     clean_task_dir(task_dir)
 
-    oracle_dir = oracles_dir / instance["instance_id"]
-    oracle_status = "bundled" if (oracle_dir / "Target.lean").exists() else instance.get("oracle_status", "missing")
+    oracle_dir = oracles_dir / instance["instance_id"] if oracles_dir is not None else None
+    oracle_status = (
+        "bundled" if oracle_dir is not None and (oracle_dir / "Target.lean").exists()
+        else instance.get("oracle_status", "missing")
+    )
+    modern = modern_checkout(source_root)
+    support_import = MODERN_IMPORT if modern else LEGACY_IMPORT
     bucket = default_bucket(instance, oracle_status)
     comment_policy = target_comment_policy(instance, bucket)
     target, frozen_prefix, header, theorem_open_context = target_source(
@@ -1025,7 +1070,21 @@ def generate_task(
         "namespace_close": namespace_close,
         "target_marker_json": json.dumps(TARGET_MARKER),
         "editable_rel": EDITABLE_REL,
-        "base_image": "formal-conjectures-bench-base:v4.27.0-fc233a10e",
+        "support_import": support_import,
+        "submission_module_header": "module\n\npublic " if modern else "",
+        "submission_section": "@[expose] public section\n\n" if modern else "",
+        "source_remote": shlex.quote(source_metadata["formal_conjectures_remote"])
+        if modern else "https://github.com/google-deepmind/formal-conjectures.git",
+        "support_build_target": f"+{support_import}" if modern else support_import,
+        "prune_problem_sources": (
+            "rm -rf /opt/formal-conjectures/FormalConjectures" if modern
+            else "find /opt/formal-conjectures/FormalConjectures -maxdepth 1 -type d -name '*Problems' -prune -exec rm -rf {} +"
+        ),
+        "image_smoke_test": (
+            "\nRUN lake build +FormalConjecturesBench.Target && \\\n"
+            "    lake env lean /opt/formal-conjectures-bench-checker/GoldenCheck.lean\n"
+            if modern else ""
+        ),
         "oracle_status": oracle_status,
         "allow_internet": str(allow_internet).lower(),
         "solution_explanation": solution_explanation(bucket, oracle_status),
@@ -1051,7 +1110,7 @@ def generate_task(
     write(task_dir / "environment" / "data" / "checker" / "golden_env" / "FormalConjecturesBench" / "Submission.lean", render_template("Submission.lean.tmpl", values))
     write(task_dir / "environment" / "data" / "checker" / "golden_env" / "FormalConjecturesBench" / "Target.lean", target)
     write(task_dir / "solution" / "solve.sh", render_template("solve.sh.tmpl", values), executable=True)
-    if oracle_dir.exists():
+    if oracle_dir is not None and oracle_dir.exists():
         for oracle_file in sorted(oracle_dir.glob("*.lean")):
             shutil.copy2(oracle_file, task_dir / "solution" / oracle_file.name)
     write(task_dir / "tests" / "test.sh", render_template("test.sh.tmpl", values), executable=True)
@@ -1070,7 +1129,7 @@ def main() -> None:
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--formal-conjectures-source", type=Path, required=True)
     parser.add_argument("--tasks-dir", type=Path, default=Path("tasks"))
-    parser.add_argument("--oracles-dir", type=Path, default=Path("oracles"))
+    parser.add_argument("--oracles-dir", type=Path, help="Reviewed oracles to bundle (default: oracles/ for legacy tasks, none for current upstream)")
     parser.add_argument("--include-candidates", action="store_true")
     parser.add_argument("--all", action="store_true", help="Generate every selected manifest instance regardless of inclusion_status")
     parser.add_argument("--bucket", action="append", default=[], help="Restrict to benchmark bucket; may be passed more than once")
@@ -1090,8 +1149,21 @@ def main() -> None:
     buckets = set(args.bucket)
     instances = selected_instances(manifest, args.include_candidates, args.all, only, id_file_ids, buckets)
     if not instances:
-        print("No instances selected. Mark entries as included, pass --include-candidates, or pass --all.")
+        message = "No instances selected. Check the task ID, or pass --include-candidates or --all."
+        if only or args.id_file:
+            parser.error(message)
+        print(message)
         return
+
+    try:
+        mismatch = checkout_mismatch(args.formal_conjectures_source, manifest["source"])
+    except (OSError, subprocess.CalledProcessError, StopIteration) as exc:
+        parser.error(f"Cannot verify Formal Conjectures checkout: {exc}")
+    if mismatch:
+        parser.error(mismatch)
+    oracles_dir = args.oracles_dir
+    if oracles_dir is None and not modern_checkout(args.formal_conjectures_source):
+        oracles_dir = Path("oracles")
 
     if args.check:
         ok = check_generated_tasks(
@@ -1100,7 +1172,7 @@ def main() -> None:
             workspace_root=workspace_root,
             tasks_dir=args.tasks_dir,
             source_metadata=manifest["source"],
-            oracles_dir=args.oracles_dir,
+            oracles_dir=oracles_dir,
         )
         raise SystemExit(0 if ok else 1)
 
@@ -1112,7 +1184,7 @@ def main() -> None:
             workspace_root=workspace_root,
             tasks_dir=args.tasks_dir,
             source_metadata=manifest["source"],
-            oracles_dir=args.oracles_dir,
+            oracles_dir=oracles_dir,
         )
         print(f"Generated {args.tasks_dir / instance['instance_id']}")
 

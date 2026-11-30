@@ -10,6 +10,35 @@ work before licence/oracle review. For v1.0.0, remaining candidate entries are
 marked as deferred and are outside the release unless explicitly generated for
 repair work.
 
+## Lean 4.33.1 from a local checkout
+
+The default Formal Conjectures commit is `d0fda0934a9d758a213534fe0c14936c4386f777`.
+Override it with `FORMAL_CONJECTURES_COMMIT=<sha>`. The selected commit must be
+available locally and use `leanprover/lean4:v4.33.1`. The first command writes
+only candidate metadata. The second renders one Harbor task; `ONLY` is required.
+
+```bash
+FC=/path/to/formal-conjectures
+make manifest-lean433 FORMAL_CONJECTURES_DIR="$FC"
+make generate-lean433 FORMAL_CONJECTURES_DIR="$FC" ONLY=erdosproblems-1-lb
+```
+
+Both commands use a temporary Git worktree without changing your local branch
+or files. Task generation uses the commit recorded in the manifest. Docker
+builds fetch that same commit from the repository's `origin`, so it must be
+available there as well.
+
+Outputs go to `.cache/harbor-4.33.1/` by default. Find other IDs in
+`v2_candidates.json` there. Neither command updates the released manifests or
+`tasks/`, `tasks-v2/`, or `tasks-v3/`.
+
+The new candidates use the current upstream statements and do not reuse old
+oracles. Open propositions are emitted as prove/refute pairs. Value questions
+and files importing other problem modules are excluded. See `v2_exclusions.csv`
+for details.
+
+## Checking generated files
+
 Use `--check` to render the selected task set into a temporary directory and
 compare it with the checked-in `tasks/` tree. This is intended for CI and local
 stale-output checks:

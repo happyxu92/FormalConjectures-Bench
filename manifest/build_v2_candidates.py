@@ -33,6 +33,8 @@ BUCKET_OPEN = "open_problem"
 
 OPEN_PROVE = "prove"
 OPEN_REFUTE = "refute"
+VALUE_QUESTION_RE = re.compile(r"(?:@\[|,)\s*question\s+value\b")
+PROBLEM_IMPORT_RE = re.compile(r"^[ \t]*(?:(?:public|meta|all)\s+)*import\s+FormalConjectures\.", re.M)
 
 
 def load_build_manifest_module():
@@ -324,6 +326,7 @@ def record_from_source(
         "ams_tags": bm.parse_ams(block.text),
         "contains_answer_elaborator": contains_answer_elaborator,
         "uses_answer_sorry": uses_answer_sorry,
+        "question_value": bool(VALUE_QUESTION_RE.search(block.text)),
         "inclusion_status": "candidate",
         "exclusion_reason": None,
     }
@@ -468,7 +471,9 @@ def extract_category_records(
         rel = file_path.relative_to(source).as_posix()
         if rel.startswith("FormalConjectures/Util/") or rel.startswith("FormalConjectures/Subsets/"):
             continue
-        lines = bm.read_text(file_path).splitlines()
+        source_text = bm.read_text(file_path)
+        has_problem_import = bool(PROBLEM_IMPORT_RE.search(source_text))
+        lines = source_text.splitlines()
         for block in bm.collect_attribute_blocks(lines):
             if not bm.parse_category(block.text):
                 continue
@@ -494,16 +499,27 @@ def extract_category_records(
                 )
                 continue
             if record is not None:
+                record["_has_problem_import"] = has_problem_import
                 records.append(record)
     return records
 
 
 def build_v2_instances(
     source: Path,
-    current_manifest: Path,
+    current_manifest: Path | None,
 ) -> tuple[list[dict], list[dict[str, str]], dict, list[dict]]:
-    current = json.loads(current_manifest.read_text(encoding="utf-8"))
-    current_by_name, current_by_source_local, current_by_id = current_manifest_maps(current_manifest)
+    fresh = current_manifest is None
+    if fresh:
+        if bm.run_git(source, "status", "--porcelain"):
+            raise ValueError(f"Use a clean Formal Conjectures checkout: {source}")
+        current = {"source": bm.source_metadata(source), "instances": []}
+        current_by_name, current_by_source_local, current_by_id = {}, {}, {}
+    else:
+        assert current_manifest is not None
+        current = json.loads(current_manifest.read_text(encoding="utf-8"))
+        if current["source"]["formal_conjectures_commit"] != bm.run_git(source, "rev-parse", "HEAD"):
+            raise ValueError("The current manifest pins a different checkout; use --fresh for a new revision.")
+        current_by_name, current_by_source_local, current_by_id = current_manifest_maps(current_manifest)
     used_ids = set(current_by_id)
     selected_by_id: dict[str, dict] = {}
     exclusions: list[dict[str, str]] = []
@@ -527,8 +543,16 @@ def build_v2_instances(
             continue
         if record["instance_id"] in selected_by_id:
             continue
+        has_problem_import = record.pop("_has_problem_import")
+        question_value = record.pop("question_value", False)
         category = record.get("category", [])
-        if record.get("uses_answer_sorry"):
+        if fresh and not (has_research_open(category) or has_research_solved(category)):
+            exclusions.append(exclusion_row(record, "out_of_scope_category"))
+        elif fresh and has_problem_import:
+            exclusions.append(exclusion_row(record, "problem_import", "imports another problem module"))
+        elif fresh and question_value:
+            exclusions.append(exclusion_row(record, "value_question"))
+        elif record.get("uses_answer_sorry"):
             answer_boolean = answer_boolean_proposition(record["theorem_header"])
             if has_research_open(category) and answer_boolean is not None:
                 _, answer_side = answer_boolean
@@ -590,7 +614,10 @@ def write_exclusions(path: Path, rows: list[dict[str, str]]) -> None:
 def write_batch_if_changed(path: Path, payload: dict) -> None:
     if path.exists():
         current = json.loads(path.read_text(encoding="utf-8"))
-        if current.get("instance_ids") == payload.get("instance_ids"):
+        pin_fields = ("formal_conjectures_commit", "lean_toolchain", "mathlib_commit")
+        if current.get("instance_ids") == payload.get("instance_ids") and all(
+            current.get("source", {}).get(field) == payload["source"].get(field) for field in pin_fields
+        ):
             return
     write_json(path, payload)
 
@@ -634,18 +661,31 @@ def write_batches(path: Path, instances: list[dict], batch_size: int, source_met
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source", type=Path, required=True)
-    parser.add_argument("--current-manifest", type=Path, default=Path("manifest/manifest.json"))
-    parser.add_argument("--out", type=Path, default=Path("manifest/v2_candidates.json"))
-    parser.add_argument("--batches-dir", type=Path, default=Path("manifest/v2_batches"))
-    parser.add_argument("--exclusions", type=Path, default=Path("manifest/v2_exclusions.csv"))
-    parser.add_argument("--open-pairs", type=Path, default=Path("manifest/v2_open_pairs.json"))
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--current-manifest", type=Path)
+    mode.add_argument("--fresh", action="store_true", help="Extract from this checkout without carrying over old reviews or oracles")
+    parser.add_argument("--expect-toolchain", help="Require this value in the checkout's lean-toolchain")
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--batches-dir", type=Path)
+    parser.add_argument("--exclusions", type=Path)
+    parser.add_argument("--open-pairs", type=Path)
     parser.add_argument("--batch-size", type=int, default=100)
     args = parser.parse_args()
 
-    instances, exclusions, source_metadata, open_pairs = build_v2_instances(
-        args.source.resolve(),
-        args.current_manifest,
-    )
+    if args.batch_size < 1:
+        parser.error("--batch-size must be positive")
+    if args.expect_toolchain and bm.read_text(args.source / "lean-toolchain").strip() != args.expect_toolchain:
+        parser.error(f"{args.source / 'lean-toolchain'} must contain {args.expect_toolchain}")
+    output_dir = Path(".cache/harbor") if args.fresh else Path("manifest")
+    args.out = args.out or output_dir / "v2_candidates.json"
+    args.batches_dir = args.batches_dir or output_dir / "v2_batches"
+    args.exclusions = args.exclusions or output_dir / "v2_exclusions.csv"
+    args.open_pairs = args.open_pairs or output_dir / "v2_open_pairs.json"
+    current_manifest = None if args.fresh else args.current_manifest or Path("manifest/manifest.json")
+    try:
+        instances, exclusions, source_metadata, open_pairs = build_v2_instances(args.source.resolve(), current_manifest)
+    except ValueError as exc:
+        parser.error(str(exc))
     counts: dict[str, int] = {}
     for instance in instances:
         counts[instance["benchmark_bucket"]] = counts.get(instance["benchmark_bucket"], 0) + 1
@@ -656,12 +696,17 @@ def main() -> None:
             "schema_version": 2,
             "source": source_metadata,
             "v2_scope": {
-                "included_buckets": [BUCKET_GOLD, BUCKET_DEFERRED, BUCKET_INFORMAL, BUCKET_OPEN],
+                "included_buckets": (
+                    [BUCKET_INFORMAL, BUCKET_OPEN] if args.fresh
+                    else [BUCKET_GOLD, BUCKET_DEFERRED, BUCKET_INFORMAL, BUCKET_OPEN]
+                ),
                 "included_statement_shapes": [
                     "ordinary theorem",
                     "simple answer(sorry) iff proposition",
                 ],
-                "excluded_statement_shapes": ["non-boolean answer(sorry)"],
+                "excluded_statement_shapes": ["non-boolean answer(sorry)"] + (
+                    ["value question", "imports another problem module"] if args.fresh else []
+                ),
                 "excluded_categories": ["API", "test", "textbook"],
             },
             "bucket_counts": counts,
