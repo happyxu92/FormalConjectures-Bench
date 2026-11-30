@@ -37,8 +37,9 @@ Use this command to test your final answer:
 cd /app && ./check.sh
 ```
 
-This runs the same substantive checks as the official verifier. If it passes
-without modifying the checker itself, the official verifier is intended to pass.
+This runs the same proof checks as the official verifier. Harbor grades in a
+fresh container using only the Lean sources in `/app/FormalConjecturesBench`.
+Do not rely on local build artifacts or changes to other files.
 
 For source search, prefer commands such as:
 

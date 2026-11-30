@@ -54,12 +54,29 @@ make check-generated
 make check-pilot-generated ONLY=<instance_id>
 ```
 
-The official verifier and local `./check.sh` both use the generated
-`AxiomAudit.lean` to check the target's transitive axiom dependencies against
-an allowlist. Regenerate task bundles and rebuild their images to pick up
-checker updates; previously exported bundles do not change automatically.
+### Verification
 
-Run the axiom audit integration tests using the toolchain pinned by your task:
+Generated tasks require a Harbor version with [separate verifier support](https://docs.harborframework.com/tasks/verifier#separate-verifier-environment).
+Harbor transfers `/app/FormalConjecturesBench` to the dedicated image built from
+`tests/Dockerfile`. The checker accepts only regular `.lean` files there and
+rebuilds from the trusted project configuration. Neither agent caches nor agent
+build settings are reused. Verification has no network access.
+
+Both the official verifier and local `./check.sh` use `KernelCheck.lean`:
+
+- Read the compiled declarations (including private data) of every candidate module
+  in `Target`'s import closure. Replay them in dependency order through Lean's
+  kernel, using only pinned external imports. The replay does not execute
+  candidate initializers or consume their axiom summaries.
+- Compare the full theorem type with the type compiled from the frozen sources at
+  image build time. Its placeholder proof is not added to the replay environment.
+- Audit the replayed theorem's transitive dependencies against the axiom allowlist.
+
+The official verifier builds candidate sources under an unprivileged account;
+only the trusted checker writes the reward. Regenerate task bundles and rebuild
+both images to pick up updates; old exports do not change automatically.
+
+Run the kernel replay integration tests using the toolchain pinned by your task:
 
 ```bash
 FCB_TEST_LEAN_TOOLCHAIN=leanprover/lean4:v4.33.1 python3 -m unittest discover -s generators

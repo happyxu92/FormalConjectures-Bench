@@ -1,0 +1,7 @@
+# Compile the expected type from the unmodified golden sources, before any submission exists.
+RUN cp -a $checker_dir/golden_env /opt/formal-conjectures-bench-spec \
+  && cd /opt/formal-conjectures-bench-spec \
+  && mkdir -p .lake \
+  && ln -s /opt/formal-conjectures/.lake/packages .lake/packages \
+  && lake build +FormalConjecturesBench.Target \
+  && chmod -R go-w /opt/formal-conjectures-bench-spec

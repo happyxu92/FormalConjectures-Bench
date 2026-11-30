@@ -1,0 +1,13 @@
+$lean_docker_base
+RUN apt-get update && apt-get install -y procps util-linux \
+  && rm -rf /var/lib/apt/lists/* \
+  && useradd --system --create-home --user-group fcb-build
+
+# Harbor uploads declared artifacts to their original path. /app starts empty.
+WORKDIR /app
+COPY . /tests/
+RUN chown -R root:root /tests && chmod -R go-w /tests
+
+$compile_trusted_spec
+RUN find /opt/formal-conjectures/.lake/packages -path '*/.lake/config/*/lakefile.olean*' -type f \
+  -exec chown fcb-build:fcb-build {} +

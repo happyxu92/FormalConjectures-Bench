@@ -1,5 +1,6 @@
 # $canary
 schema_version = "1.1"
+artifacts = ["/app/$editable_rel"]
 
 [task]
 name = "$task_name"
@@ -19,10 +20,19 @@ benchmark_bucket = "$benchmark_bucket"
 oracle_status = "$oracle_status"
 difficulty_explanation = "The agent must construct a Lean 4 proof of a research-mathematics-adjacent theorem against a pinned Mathlib/Formal Conjectures environment."
 solution_explanation = "$solution_explanation"
-verification_explanation = "The verifier builds the Lean project, checks the theorem header and frozen prefix, bans known escape hatches, audits theorem axioms, and checks the sorry-detection canary."
+verification_explanation = "A separate verifier builds the submitted Lean sources, replays candidate modules through the kernel, compares the target with the precompiled trusted type, and audits transitive axioms."
 
 [verifier]
+environment_mode = "separate"
 timeout_sec = 7200.0
+
+[verifier.environment]
+build_timeout_sec = 14400.0
+cpus = 4
+memory_mb = 8192
+storage_mb = 30720
+gpus = 0
+allow_internet = false
 
 [agent]
 timeout_sec = 86400.0

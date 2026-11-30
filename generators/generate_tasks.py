@@ -26,7 +26,7 @@ EXPECTED_THEOREM_NAME = "formal_conjectures_bench_expected_type"
 REFUTATION_STATEMENT_NAME = "formal_conjectures_bench_statement"
 REFUTATION_THEOREM_NAME = "formal_conjectures_bench_refutation"
 ALLOWED_AXIOMS = ["propext", "Classical.choice", "Quot.sound"]
-AXIOM_AUDIT_RECEIPT = ".fcb-axiom-audit.ok"
+KERNEL_CHECK_RECEIPT = ".fcb-kernel-check.ok"
 LEGACY_IMPORT = "FormalConjectures.Util.ProblemImports"
 MODERN_IMPORT = "FormalConjecturesUtil"
 SUBMISSION_IMPORT = "FormalConjecturesBench.Submission"
@@ -1083,7 +1083,7 @@ def generate_task(
         "mathlib_commit": source_metadata.get("mathlib_commit", ""),
         "benchmark_bucket": bucket,
         "allowed_axioms_lean": ", ".join(f"`{name}" for name in ALLOWED_AXIOMS),
-        "axiom_audit_receipt": AXIOM_AUDIT_RECEIPT,
+        "kernel_check_receipt": KERNEL_CHECK_RECEIPT,
         "allowed_axioms_text": ", ".join(f"`{name}`" for name in ALLOWED_AXIOMS),
         "expected_prefix_sha256": sha256_text(frozen_prefix),
         "expected_header_literal": repr(header),
@@ -1118,9 +1118,15 @@ def generate_task(
         "internet_note": internet_note(allow_internet),
     }
 
+    values["lean_docker_base"] = render_template("LeanBase.Dockerfile.tmpl", values)
+    for dockerfile, template, checker_dir in [
+        ("environment/Dockerfile", "Dockerfile.tmpl", "/opt/formal-conjectures-bench-checker"),
+        ("tests/Dockerfile", "Verifier.Dockerfile.tmpl", "/tests"),
+    ]:
+        compile_spec = render_template("TrustedSpec.Dockerfile.tmpl", {"checker_dir": checker_dir}).rstrip()
+        write(task_dir / dockerfile, render_template(template, {**values, "compile_trusted_spec": compile_spec}))
     write(task_dir / "instruction.md", render_template("instruction.md.tmpl", values))
     write(task_dir / "task.toml", render_template("task.toml.tmpl", values))
-    write(task_dir / "environment" / "Dockerfile", render_template("Dockerfile.tmpl", values))
     write(task_dir / "environment" / "data" / "lakefile.toml", render_template("lakefile.toml.tmpl", values))
     write(task_dir / "environment" / "data" / "lake-manifest.json", bench_lake_manifest(source_root))
     write(task_dir / "environment" / "data" / "lean-toolchain", values["lean_toolchain"] + "\n")
@@ -1130,7 +1136,7 @@ def generate_task(
     write(task_dir / "environment" / "data" / "check.sh", render_template("check.sh.tmpl", values), executable=True)
     write(task_dir / "environment" / "data" / "checker" / "test_target.py", render_template("test_target.py.tmpl", values))
     write(task_dir / "environment" / "data" / "checker" / "GoldenCheck.lean", render_template("GoldenCheck.lean.tmpl", values))
-    write(task_dir / "environment" / "data" / "checker" / "AxiomAudit.lean", render_template("AxiomAudit.lean.tmpl", values))
+    write(task_dir / "environment" / "data" / "checker" / "KernelCheck.lean", render_template("KernelCheck.lean.tmpl", values))
     write(task_dir / "environment" / "data" / "checker" / "golden_env" / "lakefile.toml", render_template("lakefile.toml.tmpl", values))
     write(task_dir / "environment" / "data" / "checker" / "golden_env" / "lake-manifest.json", bench_lake_manifest(source_root))
     write(task_dir / "environment" / "data" / "checker" / "golden_env" / "lean-toolchain", values["lean_toolchain"] + "\n")
@@ -1144,7 +1150,7 @@ def generate_task(
     write(task_dir / "tests" / "test.sh", render_template("test.sh.tmpl", values), executable=True)
     write(task_dir / "tests" / "test_target.py", render_template("test_target.py.tmpl", values))
     write(task_dir / "tests" / "GoldenCheck.lean", render_template("GoldenCheck.lean.tmpl", values))
-    write(task_dir / "tests" / "AxiomAudit.lean", render_template("AxiomAudit.lean.tmpl", values))
+    write(task_dir / "tests" / "KernelCheck.lean", render_template("KernelCheck.lean.tmpl", values))
     write(task_dir / "tests" / "golden_env" / "lakefile.toml", render_template("lakefile.toml.tmpl", values))
     write(task_dir / "tests" / "golden_env" / "lake-manifest.json", bench_lake_manifest(source_root))
     write(task_dir / "tests" / "golden_env" / "lean-toolchain", values["lean_toolchain"] + "\n")

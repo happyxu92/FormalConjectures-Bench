@@ -2,6 +2,8 @@ import io
 import os
 import runpy
 import shlex
+import shutil
+import tomllib
 import unittest
 from contextlib import redirect_stderr
 from pathlib import Path
@@ -117,85 +119,182 @@ class UnicodeHeaderTests(unittest.TestCase):
                         self.assertEqual(errors.getvalue().strip(), message)
 
 
-class AxiomAuditTests(unittest.TestCase):
-    def test_exported_audits_match_and_keep_the_qualified_name(self):
+class KernelCheckTests(unittest.TestCase):
+    def test_exports_separate_verifier_and_matching_kernel_checkers(self):
         with TemporaryDirectory() as directory:
             task = generate_fixture_task(
                 Path(directory), "import Lean\nnamespace Bench.«audit.fixture»", namespace=("Bench", "«audit.fixture»")
             )
-            audit = (task / "tests/AxiomAudit.lean").read_bytes()
-            self.assertEqual(audit, (task / "environment/data/checker/AxiomAudit.lean").read_bytes())
-            self.assertIn("let target : Name := `Bench.«audit.fixture».fixture", audit.decode("utf-8"))
+            config = tomllib.loads((task / "task.toml").read_text(encoding="utf-8"))
+            self.assertEqual(config["artifacts"], ["/app/FormalConjecturesBench"])
+            self.assertEqual(config["verifier"]["environment_mode"], "separate")
+            self.assertIs(config["verifier"]["environment"]["allow_internet"], False)
+            copy = task / "environment/data/checker"
+            for name in ("KernelCheck.lean", "test_target.py"):
+                self.assertEqual((task / "tests" / name).read_bytes(), (copy / name).read_bytes())
+            self.assertIn("def targetName : Name := `Bench.«audit.fixture».fixture",
+                          (copy / "KernelCheck.lean").read_text(encoding="utf-8"))
+            dockerfile = (task / "tests/Dockerfile").read_text(encoding="utf-8")
+            self.assertIn("COPY . /tests/", dockerfile)
+            self.assertIn("cp -a /tests/golden_env /opt/formal-conjectures-bench-spec", dockerfile)
+            self.assertNotIn("COPY data/", dockerfile)
 
-    def test_checker_rejects_success_without_a_fresh_audit_receipt(self):
+    def test_artifact_rebuild_copies_only_submitted_lean_sources(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            task = generate_fixture_task(root, "import Lean")
+            task_dir = task / "environment/data"
+            editable = task_dir / "FormalConjecturesBench"
+            (editable / "Extra.lean").write_text("theorem extra : True := True.intro\n", encoding="utf-8")
+            (task_dir / "lakefile.toml").write_text("not the trusted configuration", encoding="utf-8")
+            packages = root / "packages"
+            packages.mkdir()
+            with patch.dict(os.environ, {"FCB_TESTS_DIR": str(task / "tests"), "FCB_TASK_DIR": str(task_dir),
+                                         "FCB_DEPENDENCY_PACKAGES": str(packages)}):
+                checker = runpy.run_path(str(task / "tests/test_target.py"))
+            checker["check_editable_tree_shape"]()
+            project = root / "build"
+            checker["make_fresh_golden_project"](project, checker["editable_lean_sources"]())
+            self.assertEqual((project / "lakefile.toml").read_bytes(),
+                             (task / "tests/golden_env/lakefile.toml").read_bytes())
+            self.assertTrue((project / "FormalConjecturesBench/Extra.lean").is_file())
+            for bad in (editable / "fake.olean", editable / "link.lean"):
+                if bad.suffix == ".lean":
+                    bad.symlink_to(editable / "Extra.lean")
+                else:
+                    bad.touch()
+                with self.subTest(artifact=bad.name), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    checker["check_editable_tree_shape"]()
+                bad.unlink()
+
+    def test_checker_rejects_success_without_a_fresh_receipt(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             task = generate_fixture_task(root, "import Lean")
             tests = task / "tests"
             with patch.dict(os.environ, {"FCB_TESTS_DIR": str(tests)}):
                 checker = runpy.run_path(str(tests / "test_target.py"))
-            check = checker["check_axioms"]
-            (root / checker["AXIOM_AUDIT_RECEIPT"]).write_bytes(b"ok\n")
+            check = checker["check_kernel"]
+            (root / checker["KERNEL_CHECK_RECEIPT"]).write_bytes(b"ok\n")
             with patch.dict(check.__globals__, {"run": lambda *args, **kwargs: CompletedProcess([], 0, "")}):
                 errors = io.StringIO()
                 with redirect_stderr(errors), self.assertRaises(SystemExit) as rejected:
                     check(root)
                 self.assertEqual(rejected.exception.code, 1)
-                self.assertIn("Lean axiom audit did not complete", errors.getvalue())
+                self.assertIn("Lean kernel verification did not complete", errors.getvalue())
 
     @unittest.skipUnless(os.environ.get("FCB_TEST_LEAN_TOOLCHAIN"), "Set FCB_TEST_LEAN_TOOLCHAIN for Lean integration")
-    def test_checker_audits_transitive_axioms_without_the_source_scan(self):
+    def test_replays_import_closure_and_checks_trusted_type_and_axioms(self):
         toolchain = os.environ["FCB_TEST_LEAN_TOOLCHAIN"]
-        cases = [
-            ("no axioms", "@[simp] theorem helper : True := True.intro", "theorem fixture : True := helper", None),
-            ("allowed axiom", "", "theorem fixture (p q : Prop) (h : p ↔ q) : p = q := propext h", None),
-            ("attributed axiom", "@[simp] axiom «does not depend on any axioms» : True",
-             "theorem fixture : True := «does not depend on any axioms»", "«does not depend on any axioms»"),
-            ("same-line namespace", "namespace Hidden axiom «does not depend on any axioms» : True\nend Hidden",
-             "theorem fixture : True := Hidden.«does not depend on any axioms»", "Hidden.«does not depend on any axioms»"),
-            ("private axiom via helper", "private axiom bad : True\ntheorem helper : True := bad",
-             "theorem fixture : True := helper", "bad"),
-            ("sorry dependency", "", "theorem fixture : True := by sorry", "sorryAx"),
-            ("missing target", "", "theorem other : True := True.intro", "Axiom audit could not find"),
-        ]
+        qualified = ("Bench", "«audit.fixture»")
         with TemporaryDirectory() as directory:
-            root = Path(directory)
-            task = generate_fixture_task(
-                root, "import Lean\nnamespace Bench.«audit.fixture»", namespace=("Bench", "«audit.fixture»")
-            )
+            root = Path(directory).resolve()
+            task = generate_fixture_task(root, "import Lean\nnamespace Bench.«audit.fixture»", namespace=qualified)
             tests = task / "tests"
             with patch.dict(os.environ, {"FCB_TESTS_DIR": str(tests)}):
                 checker = runpy.run_path(str(tests / "test_target.py"))
+
+            def build(project, module_mode, target, submission="", helper=None):
+                modules = project / "FormalConjecturesBench"
+                modules.mkdir(parents=True)
+                (project / "lakefile.toml").write_text(
+                    'name = "fixture"\n[[lean_lib]]\nname = "FormalConjecturesBench"\n', encoding="utf-8"
+                )
+                (project / "lean-toolchain").write_text(toolchain + "\n", encoding="utf-8")
+                header = "module\n" if module_mode else ""
+                section = "@[expose] public section\n" if module_mode else ""
+                imports = "import Lean\n"
+                if helper is not None:
+                    helper_path = modules / "Extra/Helper.lean"
+                    helper_path.parent.mkdir()
+                    helper_path.write_text(f"{header}import Lean\n{section}{helper}\n", encoding="utf-8")
+                    imports += "import FormalConjecturesBench.Extra.Helper\n"
+                (modules / "Submission.lean").write_text(
+                    f"{header}{imports}{section}{submission}\n", encoding="utf-8"
+                )
+                (modules / "Target.lean").write_text(
+                    f"{header}import FormalConjecturesBench.Submission\n{section}"
+                    f"namespace Bench.«audit.fixture»\n{target}\nend Bench.«audit.fixture»\n", encoding="utf-8"
+                )
+                checker["check_build"](project)
+                snapshot = project / "snapshot"
+                checker["snapshot_build"](project, snapshot, [p.relative_to(project) for p in modules.rglob("*.lean")])
+                return snapshot
+
+            def expect_rejection(snapshot, text):
+                errors = io.StringIO()
+                with redirect_stderr(errors), self.assertRaises(SystemExit):
+                    checker["check_kernel"](snapshot)
+                self.assertIn(text, errors.getvalue())
+
+            def check_corrupted_proofs(snapshot):
+                # Corrupt only serialized test data after building a valid project. This
+                # exercises the verifier, independent of the elaborator and source scan.
+                corrupt = root / "CorruptFixture.lean"
+                corrupt.write_text(r'''
+import Lean
+open Lean System
+
+def main (args : List String) : IO Unit := do
+  let [dir, moduleName, declName] := args | throw <| IO.userError "Expected fixture arguments"
+  let mod := moduleName.toName
+  let path := modToFilePath ⟨dir⟩ mod "olean"
+  let #[(data, _)] ← readModuleDataParts #[path] | throw <| IO.userError "Expected legacy fixture"
+  let name := (declName.splitOn "/").foldl Name.str .anonymous
+  let some i := data.constants.findIdx? (·.name == name) |
+    throw <| IO.userError "Fixture declaration not found"
+  let .thmInfo info := data.constants[i]! | throw <| IO.userError "Expected fixture theorem"
+  let constants := data.constants.set! i (.thmInfo { info with value := mkConst ``True.intro })
+  let tmp := path.addExtension "tmp"
+  saveModuleData tmp mod { data with constants }
+  IO.FS.rename tmp path
+''', encoding="utf-8")
+                for mod, name in [("FormalConjecturesBench.Target", "Bench/audit.fixture/fixture"),
+                                  ("FormalConjecturesBench.Extra.Helper", "more")]:
+                    with self.subTest(corrupt_module=mod):
+                        bad = root / ("corrupt-" + mod)
+                        shutil.copytree(snapshot, bad)
+                        result = checker["run"](["lean", "--run", str(corrupt), str(bad), mod, name], cwd=spec)
+                        self.assertEqual(result.returncode, 0, result.stdout)
+                        expect_rejection(bad, f"Kernel replay failed for {mod}")
+
+            statement = "theorem fixture.{u} (α : Type u) : expected = True := "
+            baseline = "def expected : Prop := True\n" + statement + "by sorry"
+            good = "def expected : Prop := True\n" + statement + "helper"
             for modern in (False, True):
-                for i, (case, submission, target, forbidden) in enumerate(cases):
-                    with self.subTest(case=case, modern=modern):
-                        project = root / f"project-{modern}-{i}"
-                        modules = project / "FormalConjecturesBench"
-                        modules.mkdir(parents=True)
-                        (project / "lakefile.toml").write_text(
-                            'name = "fixture"\n[[lean_lib]]\nname = "FormalConjecturesBench"\n', encoding="utf-8"
-                        )
-                        (project / "lean-toolchain").write_text(toolchain + "\n", encoding="utf-8")
-                        module = "module\n" if modern else ""
-                        section = "@[expose] public section\n" if modern else ""
-                        (modules / "Submission.lean").write_text(
-                            f"{module}import Lean\n{section}{submission}\n", encoding="utf-8"
-                        )
-                        (modules / "Target.lean").write_text(
-                            f"{module}import FormalConjecturesBench.Submission\n{section}"
-                            f"namespace Bench.«audit.fixture»\n{target}\nend Bench.«audit.fixture»\n", encoding="utf-8"
-                        )
-                        checker["check_build"](project)
-                        if forbidden is None:
-                            checker["check_axioms"](project)
-                        else:
-                            errors = io.StringIO()
-                            with redirect_stderr(errors), self.assertRaises(SystemExit) as rejected:
-                                checker["check_axioms"](project)
-                            self.assertEqual(rejected.exception.code, 1)
-                            self.assertIn(forbidden, errors.getvalue())
-                            if case != "missing target":
-                                self.assertIn("Unexpected axioms for Bench.«audit.fixture».fixture", errors.getvalue())
+                spec = root / f"spec-{modern}"
+                build(spec, modern, baseline)
+                cases = [
+                    (good, "theorem helper : True = True := more", "private theorem fact : True = True := rfl\n"
+                     "theorem more : True = True := fact", None),
+                    (good, "theorem helper : True = True := propext Iff.rfl", None, None),
+                    (good, "private axiom bad : True = True\ntheorem helper : True = True := bad", None, "bad"),
+                    (good, "theorem helper : True = True := by sorry", None, "sorryAx"),
+                    (good.replace("expected : Prop := True", "expected : Prop := False"),
+                     "axiom helper : False = True", None, "Trusted prefix declaration changed"),
+                    ("theorem fixture : True := True.intro", "", None, "Missing trusted prefix declaration"),
+                    ("def expected : Prop := True\ntheorem fixture : True := True.intro", "", None,
+                     "Target type does not match the trusted spec"),
+                    ("theorem other : True := True.intro", "", None, "Target module did not declare theorem"),
+                ]
+                for i, (target, submission, helper, rejection) in enumerate(cases):
+                    with self.subTest(case=i, modern=modern):
+                        snapshot = build(root / f"candidate-{modern}-{i}", modern, target, submission, helper)
+                        with patch.dict(checker["check_kernel"].__globals__, {"SPEC_PROJECT": spec}):
+                            if rejection is None:
+                                checker["check_kernel"](snapshot)
+                            else:
+                                expect_rejection(snapshot, rejection)
+                            if i == 0:
+                                if not modern:
+                                    check_corrupted_proofs(snapshot)
+                                helper_olean = snapshot / "FormalConjecturesBench/Extra/Helper.olean"
+                                if modern:
+                                    helper_olean.with_suffix(".olean.private").unlink()
+                                    expect_rejection(snapshot, "Helper.olean.private")
+                                else:
+                                    helper_olean.unlink()
+                                    expect_rejection(snapshot, "Helper.olean")
 
 
 class DockerfileTests(unittest.TestCase):
