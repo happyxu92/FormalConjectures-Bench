@@ -1,0 +1,30 @@
+generators/templates/AxiomAudit.lean.tmpl
+  s_60d4028d4a4ef8::t_4af5bebf56c3db 1-23
+generators/README.md
+  s_60d4028d4a4ef8::t_5faa3770fa9591 56-66
+generators/test_generate_tasks.py
+  s_60d4028d4a4ef8::t_e48c65931d9325 8
+  s_60d4028d4a4ef8::t_57563a01962ccc 2,10,65-66,83-84,120-129,146-152,154,156-198
+  s_60d4028d4a4ef8::t_f370fa41d44a7b 130-145,153,155
+  s_60d4028d4a4ef8::t_8cd6703e78317d 199-200
+generators/generate_tasks.py
+  s_60d4028d4a4ef8::t_d5f707fa5d848d 29,1085-1086,1133,1147
+generators/templates/test_target.py.tmpl
+  s_60d4028d4a4ef8::t_705990641ed970 33,285-293
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "2c4f5eb4218cd5e662d1ea838a2fc7b55ade6a22",
+  "prompts": {},
+  "sessions": {
+    "s_60d4028d4a4ef8": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "01a22bd9-7d85-7292-adf6-bf70f2e21205",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "xuhuan <weihuan.xh@antgroup.com>"
+    }
+  }
+}
