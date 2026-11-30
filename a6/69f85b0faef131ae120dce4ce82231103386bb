@@ -1,0 +1,32 @@
+generators/templates/test_target.py.tmpl
+  s_2f8942fd472cfc::t_62812cca4721f8 32
+generators/generate_tasks.py
+  s_2f8942fd472cfc::t_996e485a2aaa07 17,31-34,306-313,316-319,322-323,325-350,1104,1109-1110
+  s_2f8942fd472cfc::t_17537c2522d079 35-37
+  s_2f8942fd472cfc::t_78a2892ac1e605 1087
+generators/templates/Dockerfile.tmpl
+  s_2f8942fd472cfc::t_06a322e0fa2e0f 79
+  s_2f8942fd472cfc::t_50f7092c243195 29,76-78
+generators/README.md
+  s_2f8942fd472cfc::t_96f3fc342a8a6c 13-18
+generators/test_generate_tasks.py
+  s_2f8942fd472cfc::t_6b145b00317b72 3,7,9,27-33,115-117,120-165
+  s_2f8942fd472cfc::t_ceaf5a33be4e15 1-2,5,61-114,118-119
+  s_2f8942fd472cfc::t_7791d1ccc54957 166-167
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "a669f85b0faef131ae120dce4ce82231103386bb",
+  "prompts": {},
+  "sessions": {
+    "s_2f8942fd472cfc": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "01a22bc5-3a49-7292-adf6-bf6f0c6a362f",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "xuhuan <weihuan.xh@antgroup.com>"
+    }
+  }
+}
