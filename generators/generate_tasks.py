@@ -13,7 +13,9 @@ import shutil
 import string
 import subprocess
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
+from textwrap import dedent
 from typing import Iterable, Iterator
 
 
@@ -37,6 +39,11 @@ IMPORT_RE = re.compile(
     rf"\s*(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?({MODULE_COMPONENT}(?:\.{MODULE_COMPONENT})*)"
 )
 SECTION_RE = re.compile(r"^(?:@\[.*\]\s+)?(?:(?:public|noncomputable)\s+)*section(?:\s+(\S+))?\b")
+PROVER_STATUS_RE = re.compile(
+    r"^[ \t]*The DeepMind prover agent has found a formal (?:proof|disproof)\s+"
+    r"(?:of|for) this\s+statement\.[ \t]*(?:\n|$)",
+    re.MULTILINE,
+)
 
 
 def modern_checkout(source_root: Path) -> bool:
@@ -84,12 +91,13 @@ class LeanCommentStripper:
         return "".join(out)
 
 
-def strip_lean_comments(source: str) -> str:
-    """Remove Lean comments while preserving strings and line structure."""
+def strip_lean_comments(source: str, *, docstrings: list[tuple[int, int]] | None = None) -> str:
+    """Remove Lean comments, optionally recording spans of declaration docstrings."""
     out: list[str] = []
     i = 0
     n = len(source)
     block_depth = 0
+    doc_start: int | None = None
     in_string = False
     escaped = False
     while i < n:
@@ -118,6 +126,8 @@ def strip_lean_comments(source: str) -> str:
             continue
 
         if source.startswith("/-", i):
+            if block_depth == 0 and source.startswith("/--", i):
+                doc_start = i
             block_depth += 1
             out.append("  ")
             i += 2
@@ -128,6 +138,10 @@ def strip_lean_comments(source: str) -> str:
                 block_depth -= 1
                 out.append("  ")
                 i += 2
+                if block_depth == 0 and doc_start is not None:
+                    if docstrings is not None and i - doc_start >= 5:
+                        docstrings.append((doc_start, i))
+                    doc_start = None
                 continue
             out.append("\n" if source[i] == "\n" else " ")
             i += 1
@@ -136,6 +150,26 @@ def strip_lean_comments(source: str) -> str:
         out.append(source[i])
         i += 1
     return "".join(out)
+
+
+def clean_target_docstrings(prefix: str) -> tuple[str, str]:
+    """Remove proof-status boilerplate and extract the target's declaration docstring."""
+    docstrings: list[tuple[int, int]] = []
+    strip_lean_comments(prefix, docstrings=docstrings)
+    if not docstrings:
+        return prefix, ""
+
+    parts: list[str] = []
+    cursor = 0
+    body = ""
+    for start, end in docstrings:
+        body_start, body_end = start + 3, end - 2
+        body = PROVER_STATUS_RE.sub("", prefix[body_start:body_end])
+        parts.extend((prefix[cursor:body_start], body))
+        cursor = body_end
+    parts.append(prefix[cursor:])
+    trailing_code = strip_lean_comments(prefix[docstrings[-1][1]:]).strip()
+    return "".join(parts), "" if trailing_code else dedent(body).strip()
 
 
 def normalize_comment_stripped_lines(source: str) -> list[str]:
@@ -749,13 +783,22 @@ def instance_source_file(source_root: Path, workspace_root: Path, instance: dict
     return source_root / instance["source_file"]
 
 
+@dataclass(frozen=True)
+class TaskTarget:
+    text: str
+    frozen_prefix: str
+    header: str
+    open_context: str
+    docstring: str
+
+
 def target_source(
     source_root: Path,
     workspace_root: Path,
     instance: dict,
     *,
     minimal_comments: bool = False,
-) -> tuple[str, str, str, str]:
+) -> TaskTarget:
     source_file = instance_source_file(source_root, workspace_root, instance)
     lines = source_file.read_text(encoding="utf-8").splitlines()
 
@@ -767,65 +810,41 @@ def target_source(
     attribute_line_prefix = lines[attr_start_index].split("@[", 1)[0].rstrip()
     if attribute_line_prefix:
         prefix_lines.append(attribute_line_prefix)
+    if prefix_lines:
+        cleaned_prefix, docstring = clean_target_docstrings("\n".join(prefix_lines))
+        prefix_lines = cleaned_prefix.split("\n")
+    else:
+        docstring = ""
     header_lines = lines[declaration_line - 1 : header_end_index + 1]
     header_lines[-1] = header_lines[-1][:body_col].rstrip()
     header = "\n".join(line.rstrip() for line in header_lines).strip()
 
     if instance.get("open_problem_pair_kind") == "answer_boolean":
-        proposition = answer_boolean_proposition(header)
-        prove_header = replace_theorem_result(header, proposition)
-        if instance.get("open_problem_polarity") == "refute":
-            statement_prop = theorem_statement_prop(
-                prove_header,
-                active_variable_binders(lines[:attr_start_index], prove_header),
-            )
-            target_header = refutation_theorem_header(statement_prop)
-        else:
-            target_header = prove_header
-        generated_lines = [
-            f"-- {CANARY}",
-            *prefix_lines,
-            "",
-            TARGET_MARKER,
-            target_header + " := by",
-            "  sorry",
-            "",
-            *required_closers([*prefix_lines, target_header + " := by", "  sorry"]),
-            "",
-        ]
-        header = target_header
-    elif instance.get("open_problem_polarity") == "refute":
+        header = replace_theorem_result(header, answer_boolean_proposition(header))
+    if instance.get("open_problem_polarity") == "refute":
         statement_prop = theorem_statement_prop(header, active_variable_binders(lines[:attr_start_index], header))
-        target_header = refutation_theorem_header(statement_prop)
-        generated_lines = [
-            f"-- {CANARY}",
-            *prefix_lines,
-            "",
-            TARGET_MARKER,
-            target_header + " := by",
-            "  sorry",
-            "",
-            *required_closers([*prefix_lines, target_header + " := by", "  sorry"]),
-            "",
-        ]
-        header = target_header
-    else:
-        generated_lines = [
-            f"-- {CANARY}",
-            *prefix_lines,
-            "",
-            TARGET_MARKER,
-            header + " := by",
-            "  sorry",
-            "",
-            *required_closers([*prefix_lines, header + " := by", "  sorry"]),
-            "",
-        ]
-    generated = "\n".join(generated_lines)
+        header = refutation_theorem_header(statement_prop)
+
+    declaration = header + " := by\n  sorry"
+    generated = "\n".join([
+        f"-- {CANARY}",
+        *prefix_lines,
+        "",
+        TARGET_MARKER,
+        declaration,
+        "",
+        *required_closers([*prefix_lines, *declaration.split("\n")]),
+        "",
+    ])
     if minimal_comments:
         generated = minimal_gold_target_text(generated)
-    frozen_prefix = generated.split(TARGET_MARKER, 1)[0]
-    return generated, frozen_prefix, header, open_context(prefix_lines, modern=modern_checkout(source_root))
+    return TaskTarget(
+        text=generated,
+        frozen_prefix=generated.split(TARGET_MARKER, 1)[0],
+        header=header,
+        open_context=open_context(prefix_lines, modern=modern_checkout(source_root)),
+        docstring=docstring,
+    )
 
 
 def load_id_file(path: Path | None) -> set[str]:
@@ -911,6 +930,17 @@ def task_description(instance: dict, bucket: str) -> str:
     if instance.get("source_origin") == "local":
         return f"Prove {instance['theorem_name']} from the local benchmark source."
     return f"Prove {instance['theorem_name']} from Formal Conjectures."
+
+
+def lean_markdown_block(code: str) -> str:
+    # Omit the file header in the prompt only, not in the exported Lean source.
+    code = code.removeprefix(f"-- {CANARY}\n").lstrip("\n")
+    code = re.sub(r"\A/-\s*Copyright\b(?:(?!/-|-/).)*-/[ \t]*\n", "", code, count=1, flags=re.DOTALL)
+    code = code.lstrip("\n")
+    fence = "`" * (1 + max((len(run) for run in re.findall(r"`{3,}", code)), default=2))
+    if not code.endswith("\n"):
+        code += "\n"
+    return f"{fence}lean\n{code}{fence}"
 
 
 def clean_task_dir(path: Path) -> None:
@@ -1052,13 +1082,11 @@ def generate_task(
     support_import = MODERN_IMPORT if modern else LEGACY_IMPORT
     bucket = default_bucket(instance, oracle_status)
     comment_policy = target_comment_policy(instance, bucket)
-    target, frozen_prefix, header, theorem_open_context = target_source(
-        source_root,
-        workspace_root,
-        instance,
-        minimal_comments=comment_policy == "minimal",
+    target = target_source(source_root, workspace_root, instance, minimal_comments=comment_policy == "minimal")
+    header = target.header
+    problem_description = (
+        target.docstring or instance.get("task_description") or "No natural-language problem description is available."
     )
-    rendered_open_context = f"{theorem_open_context}\n\n" if theorem_open_context else ""
     allow_internet = task_allows_internet(instance, bucket)
     namespace_open, namespace_close = namespace_block(instance.get("namespace", []))
     expected_theorem_args = explicit_binder_names(header)
@@ -1069,6 +1097,8 @@ def generate_task(
         "instance_id": instance["instance_id"],
         "task_name": f"formal-conjectures-bench/{instance['instance_id']}",
         "description": task_description(instance, bucket),
+        "problem_description": problem_description,
+        "target_lean_block": lean_markdown_block(target.text),
         "theorem_name": instance["theorem_name"],
         "metadata_source": instance.get("metadata_source", "google-deepmind/formal-conjectures"),
         "source_file": instance["source_file"],
@@ -1079,7 +1109,7 @@ def generate_task(
         "allowed_axioms_lean": ", ".join(f"`{name}" for name in ALLOWED_AXIOMS),
         "kernel_check_receipt": KERNEL_CHECK_RECEIPT,
         "allowed_axioms_text": ", ".join(f"`{name}`" for name in ALLOWED_AXIOMS),
-        "expected_prefix_sha256": sha256_text(frozen_prefix),
+        "expected_prefix_sha256": sha256_text(target.frozen_prefix),
         "expected_header_literal": repr(header),
         "expected_theorem_header": renamed_theorem_header(header, EXPECTED_THEOREM_NAME),
         "expected_theorem_name": EXPECTED_THEOREM_NAME,
@@ -1087,7 +1117,7 @@ def generate_task(
         "expected_theorem_application_args": (
             " " + " ".join(expected_theorem_args) if expected_theorem_args else ""
         ),
-        "open_context": rendered_open_context,
+        "open_context": f"{target.open_context}\n\n" if target.open_context else "",
         "namespace_open": namespace_open,
         "namespace_close": namespace_close,
         "target_marker_json": json.dumps(TARGET_MARKER),
@@ -1097,7 +1127,7 @@ def generate_task(
         "submission_section": "@[expose] public section\n\n" if modern else "",
         "source_remote": shlex.quote(source_metadata["formal_conjectures_remote"])
         if modern else "https://github.com/google-deepmind/formal-conjectures.git",
-        "upstream_build_targets": upstream_build_targets(target, modern=modern),
+        "upstream_build_targets": upstream_build_targets(target.text, modern=modern),
         "prune_problem_sources": (
             "rm -rf /opt/formal-conjectures/FormalConjectures" if modern
             else "find /opt/formal-conjectures/FormalConjectures -maxdepth 1 -type d -name '*Problems' -prune -exec rm -rf {} +"
@@ -1125,7 +1155,7 @@ def generate_task(
     write(task_dir / "environment" / "data" / "lean-toolchain", values["lean_toolchain"] + "\n")
     write(task_dir / "environment" / "data" / "FormalConjecturesBench.lean", render_template("root.lean.tmpl", values))
     write(task_dir / "environment" / "data" / "FormalConjecturesBench" / "Submission.lean", render_template("Submission.lean.tmpl", values))
-    write(task_dir / "environment" / "data" / "FormalConjecturesBench" / "Target.lean", target)
+    write(task_dir / "environment" / "data" / "FormalConjecturesBench" / "Target.lean", target.text)
     write(task_dir / "environment" / "data" / "check.sh", render_template("check.sh.tmpl", values), executable=True)
     write(task_dir / "environment" / "data" / "checker" / "test_target.py", render_template("test_target.py.tmpl", values))
     write(task_dir / "environment" / "data" / "checker" / "GoldenCheck.lean", render_template("GoldenCheck.lean.tmpl", values))
@@ -1135,7 +1165,7 @@ def generate_task(
     write(task_dir / "environment" / "data" / "checker" / "golden_env" / "lean-toolchain", values["lean_toolchain"] + "\n")
     write(task_dir / "environment" / "data" / "checker" / "golden_env" / "FormalConjecturesBench.lean", render_template("root.lean.tmpl", values))
     write(task_dir / "environment" / "data" / "checker" / "golden_env" / "FormalConjecturesBench" / "Submission.lean", render_template("Submission.lean.tmpl", values))
-    write(task_dir / "environment" / "data" / "checker" / "golden_env" / "FormalConjecturesBench" / "Target.lean", target)
+    write(task_dir / "environment" / "data" / "checker" / "golden_env" / "FormalConjecturesBench" / "Target.lean", target.text)
     write(task_dir / "solution" / "solve.sh", render_template("solve.sh.tmpl", values), executable=True)
     if oracle_dir is not None and oracle_dir.exists():
         for oracle_file in sorted(oracle_dir.glob("*.lean")):
@@ -1149,7 +1179,7 @@ def generate_task(
     write(task_dir / "tests" / "golden_env" / "lean-toolchain", values["lean_toolchain"] + "\n")
     write(task_dir / "tests" / "golden_env" / "FormalConjecturesBench.lean", render_template("root.lean.tmpl", values))
     write(task_dir / "tests" / "golden_env" / "FormalConjecturesBench" / "Submission.lean", render_template("Submission.lean.tmpl", values))
-    write(task_dir / "tests" / "golden_env" / "FormalConjecturesBench" / "Target.lean", target)
+    write(task_dir / "tests" / "golden_env" / "FormalConjecturesBench" / "Target.lean", target.text)
 
 
 def main() -> None:

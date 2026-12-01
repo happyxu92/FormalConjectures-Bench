@@ -21,7 +21,13 @@ fail the Docker build.
 Newest first. Previously exported task bundles must be regenerated to pick up
 these changes.
 
-- **Unreleased — offline solving and 12-hour timeout.** New `task.toml` files
+- **Problem description and Lean 4 target.** `instruction.md` starts with the
+  proof objective, followed by the theorem's source docstring and the generated
+  `Target.lean` without the leading canary and copyright header.
+  The exported Lean file itself is unchanged. For refutation tasks the Lean
+  target is the negation of the original problem. If no theorem docstring is
+  available, the manifest description is used when present.
+- **Offline solving and 12-hour timeout.** New `task.toml` files
   set `[agent]` `network_mode = "no-network"` and `timeout_sec = 43200`.
   Generated `instruction.md` files now end with `## Offline execution`, which
   restricts solving to local problem files and installed libraries. The setup

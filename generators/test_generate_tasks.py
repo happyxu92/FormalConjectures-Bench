@@ -11,7 +11,7 @@ from subprocess import CompletedProcess
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from generate_tasks import add_submission_import, generate_task, open_context, render_template, required_closers
+from generate_tasks import TARGET_MARKER, add_submission_import, generate_task, open_context, render_template, required_closers
 
 
 class LeanModuleTests(unittest.TestCase):
@@ -65,7 +65,7 @@ class LeanModuleTests(unittest.TestCase):
 
 def generate_fixture_task(
     root: Path, prefix: str, *, modern: bool = False, theorem_header: str = "theorem fixture : True",
-    namespace: tuple[str, ...] = (),
+    namespace: tuple[str, ...] = (), instance_fields: dict | None = None,
 ) -> Path:
     source = root / "upstream"
     source.mkdir()
@@ -84,11 +84,109 @@ def generate_fixture_task(
         "declaration_line": prefix_lines + 2,
         "theorem_name": ".".join((*namespace, "fixture")),
         "namespace": list(namespace),
+        **(instance_fields or {}),
     }
     generate_task(
         instance, source, root, root / "tasks", {"formal_conjectures_remote": "https://example.com/upstream"}, None
     )
     return root / "tasks/fixture"
+
+
+class InstructionExportTests(unittest.TestCase):
+    def test_starts_with_proof_objective_then_target_docstring_and_lean_without_canary(self):
+        prefix = (
+            "import Lean\n/-! Unrelated module documentation. -/\n"
+            "/-- Unrelated helper documentation. -/\ndef helper := True\n/--\n"
+            "  Show that $x = x$.\n\n  A note with a nested comment /- nested -/.\n-/\n"
+            "-- Comment before attributes."
+        )
+        header = 'theorem fixture (x : ℕ) :\n    x = x ∧ "```" = "```"'
+        with TemporaryDirectory() as directory:
+            task = generate_fixture_task(
+                Path(directory), prefix, theorem_header=header, instance_fields={"benchmark_bucket": "gold_solution"},
+            )
+            instruction = (task / "instruction.md").read_text(encoding="utf-8")
+            target = (task / "environment/data/FormalConjecturesBench/Target.lean").read_text(encoding="utf-8")
+            declaration = target.partition(TARGET_MARKER + "\n")[2].strip()
+            self.assertEqual(declaration, f"{header} := by\n  sorry")
+            self.assertTrue(instruction.startswith(
+                "Prove the Lean theorem `fixture` in `/app/FormalConjecturesBench/Target.lean`.\n\n"
+                "## Problem description\n\nShow that $x = x$.\n\nA note with a nested comment /- nested -/.\n\n"
+            ))
+            _, _, lean_body = target.partition("\n")
+            self.assertIn(f"## Lean 4 target\n\n````lean\n{lean_body}````\n\n## Submission rules", instruction)
+            self.assertNotIn("harbor-canary", instruction)
+            self.assertNotIn("Show that", target)  # Gold Target.lean still strips source comments.
+            for unrelated in ("Unrelated", "Comment before attributes", "by trivial", "Original problem description"):
+                self.assertNotIn(unrelated, instruction)
+            self.assertIn("def helper := True", target)
+
+    def test_omits_copyright_header_only_from_markdown(self):
+        copyright_header = "/-\nCopyright 2025 The Formal Conjectures Authors.\nLicensed under the Apache License.\n-/\n"
+        source_body = "/- This context is not a copyright header. -/\nimport Lean\n/-- Prove the fixture. -/"
+        with TemporaryDirectory() as directory:
+            task = generate_fixture_task(Path(directory), copyright_header + source_body)
+            instruction = (task / "instruction.md").read_text(encoding="utf-8")
+            target = (task / "environment/data/FormalConjecturesBench/Target.lean").read_text(encoding="utf-8")
+            self.assertIn("harbor-canary", target)
+            self.assertIn(copyright_header, target)
+            self.assertNotIn("harbor-canary", instruction)
+            self.assertNotIn("Copyright 2025", instruction)
+            lean_body = target.split(copyright_header, 1)[1]
+            self.assertIn(f"```lean\n{lean_body}```", instruction)
+
+    def test_removes_proof_status_from_problem_description_and_lean_comments(self):
+        prefix = (
+            "import Lean\nnamespace Bench\n/-- An earlier statement.\n\n"
+            "The DeepMind prover agent has found a formal proof for this statement.\n-/\n"
+            "def helper := True\n/--\nDoes the fixture hold?\n\n"
+            "The DeepMind prover agent has found a formal disproof of this\nstatement.\n-/"
+        )
+        with TemporaryDirectory() as directory:
+            task = generate_fixture_task(Path(directory), prefix, namespace=("Bench",))
+            instruction = (task / "instruction.md").read_text(encoding="utf-8")
+            target = (task / "environment/data/FormalConjecturesBench/Target.lean").read_text(encoding="utf-8")
+            self.assertNotIn("DeepMind prover agent", instruction)
+            self.assertIn("## Problem description\n\nDoes the fixture hold?\n\n## Lean 4 target", instruction)
+            lean_body = target.partition("\n")[2]
+            self.assertIn(f"```lean\n{lean_body}```", instruction)
+            self.assertIn("An earlier statement", target)
+            self.assertTrue(target.endswith("end Bench\n"))
+            checker = runpy.run_path(str(task / "tests/test_target.py"))
+            self.assertTrue(checker["check_frozen_prefix_and_header"](target).lstrip().startswith("by"))
+
+    def test_uses_manifest_description_when_no_target_docstring_is_available(self):
+        with TemporaryDirectory() as directory:
+            task = generate_fixture_task(
+                Path(directory),
+                'import Lean\n/-- Helper documentation. -/\ndef helper := "/-- In a string. -/"\n'
+                '-- /-- In a line comment. -/',
+                instance_fields={"task_description": "Show that the fixture holds."},
+            )
+            instruction = (task / "instruction.md").read_text(encoding="utf-8")
+            self.assertIn("## Problem description\n\nShow that the fixture holds.\n\n## Lean 4 target", instruction)
+
+    def test_refutation_shows_original_question_and_transformed_target(self):
+        with TemporaryDirectory() as directory:
+            task = generate_fixture_task(
+                Path(directory), "import Lean\n/-- Does the fixture hold? -/",
+                theorem_header="theorem fixture : answer(sorry) ↔ False",
+                instance_fields={
+                    "benchmark_bucket": "open_problem",
+                    "open_problem_pair_kind": "answer_boolean",
+                    "open_problem_polarity": "refute",
+                    "source_theorem_name": "fixture",
+                    "theorem_name": "formal_conjectures_bench_refutation",
+                },
+            )
+            instruction = (task / "instruction.md").read_text(encoding="utf-8")
+            target = (task / "environment/data/FormalConjecturesBench/Target.lean").read_text(encoding="utf-8")
+            declaration = target.partition(TARGET_MARKER + "\n")[2].strip()
+            self.assertIn("## Problem description\n\nDoes the fixture hold?\n\n## Lean 4 target", instruction)
+            self.assertIn("¬ (\n      False", declaration)
+            lean_body = target.partition("\n")[2]
+            self.assertIn(f"```lean\n{lean_body}```", instruction)
+            self.assertNotIn("answer(sorry)", instruction)
 
 
 class OfflineExportTests(unittest.TestCase):
