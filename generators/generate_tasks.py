@@ -892,10 +892,10 @@ def solution_explanation(bucket: str, oracle_status: str) -> str:
     if oracle_status == "bundled":
         return "The oracle is the canonical licence-reviewed Lean proof associated with the manifest entry."
     if bucket == "deferred_formal_candidate":
-        return "No bundled oracle is provided. The manifest records an external formal proof candidate, but this task is evaluated as a non-gold internet-enabled formalization task."
+        return "No bundled oracle is provided. The manifest records an external formal proof candidate, but this task is evaluated offline."
     if bucket == "open_problem":
-        return "No bundled oracle is provided. This task is one side of an internet-enabled paired open-problem challenge."
-    return "No bundled oracle is provided. This task is intended for internet-enabled formalization of a statement known to be solved informally."
+        return "No bundled oracle is provided. This task is one side of a paired open-problem challenge."
+    return "No bundled oracle is provided. This task asks for the formalization of a statement known to be solved informally."
 
 
 def task_description(instance: dict, bucket: str) -> str:
@@ -911,12 +911,6 @@ def task_description(instance: dict, bucket: str) -> str:
     if instance.get("source_origin") == "local":
         return f"Prove {instance['theorem_name']} from the local benchmark source."
     return f"Prove {instance['theorem_name']} from Formal Conjectures."
-
-
-def internet_note(allow_internet: bool) -> str:
-    if allow_internet:
-        return "Internet access is enabled for this task. You may use external literature and web resources, but the final Lean proof must pass the local verifier."
-    return "The task is offline. Do not try to fetch external proof sources."
 
 
 def clean_task_dir(path: Path) -> None:
@@ -1115,7 +1109,6 @@ def generate_task(
         "oracle_status": oracle_status,
         "allow_internet": str(allow_internet).lower(),
         "solution_explanation": solution_explanation(bucket, oracle_status),
-        "internet_note": internet_note(allow_internet),
     }
 
     values["lean_docker_base"] = render_template("LeanBase.Dockerfile.tmpl", values)

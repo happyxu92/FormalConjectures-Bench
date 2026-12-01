@@ -216,6 +216,9 @@ Harbor's timeout multiplier to scale these down or up for a local run:
 harbor run -p tasks --timeout-multiplier 0.25
 ```
 
+[New exports](generators/README.md) instead run the agent offline with a
+12-hour timeout.
+
 ## Verification Model
 
 Each generated task verifier checks that:

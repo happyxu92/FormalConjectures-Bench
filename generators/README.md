@@ -16,6 +16,40 @@ build then runs `lake build +FormalConjecturesBench.Target` as `ubuntu`
 after copying the task and setting permissions, so unavailable dependencies
 fail the Docker build.
 
+## Recent Harbor export changes
+
+Newest first. Previously exported task bundles must be regenerated to pick up
+these changes.
+
+- **Unreleased — offline solving and 12-hour timeout.** New `task.toml` files
+  set `[agent]` `network_mode = "no-network"` and `timeout_sec = 43200`.
+  Generated `instruction.md` files now end with `## Offline execution`, which
+  restricts solving to local problem files and installed libraries. The setup
+  network policy is unchanged.
+- **`1ada8407f` — isolated grading.** Export a separate verifier image,
+  transfer only the submitted Lean sources, and rebuild from trusted project
+  settings.
+- **`1ada8407f` — declaration-by-declaration kernel checking.** The generated
+  `KernelCheck.lean` uses `Lean.Environment.replay`, the same replay API used
+  by `leanchecker`, to recheck declarations in dependency order across the
+  target's candidate import closure, including private declarations. It then
+  compares the target with its precompiled type and audits its dependencies
+  against the axiom allowlist.
+- **`2c4f5eb42` — exact transitive axiom audit.** Replace text-based checks with
+  exact Lean name comparisons and require the audit to complete before
+  accepting a submission. Kernel replay now performs this audit.
+- **`a669f85b0` — import validation and Unicode headers.** Prebuild distinct
+  upstream imports before pruning sources and build the target as `ubuntu`
+  during image creation. Preserve non-BMP characters in the theorem header
+  embedded in both checkers.
+- **`af9f24815` — local Lean source search.** List
+  `/opt/formal-conjectures/.lake/packages` as an explicit `rg` search root so
+  dependencies under the hidden `.lake` directory are discoverable.
+- **`5cec13f2b` — pinned Lean 4.33.1 exports.** Add manifest generation and
+  single-task export from the same pinned upstream commit in a temporary Git
+  worktree. Adapt the generated imports, image builds, and candidate selection
+  to current upstream without changing released tasks.
+
 ## Lean 4.33.1 from a local checkout
 
 The default Formal Conjectures commit is `d0fda0934a9d758a213534fe0c14936c4386f777`.
@@ -62,12 +96,14 @@ Harbor transfers `/app/FormalConjecturesBench` to the dedicated image built from
 rebuilds from the trusted project configuration. Neither agent caches nor agent
 build settings are reused. Verification has no network access.
 
-Both the official verifier and local `./check.sh` use `KernelCheck.lean`:
+Both the official verifier and local `./check.sh` run `KernelCheck.lean`
+through `lean --run`, not the standalone `leanchecker` command:
 
-- Read the compiled declarations (including private data) of every candidate module
-  in `Target`'s import closure. Replay them in dependency order through Lean's
-  kernel, using only pinned external imports. The replay does not execute
-  candidate initializers or consume their axiom summaries.
+- Read the compiled declarations (including private data) of every candidate
+  module in `Target`'s import closure. Use `Lean.Environment.replay` to check
+  declarations one by one in dependency order, using only pinned external
+  imports. The replay does not execute candidate initializers or consume their
+  axiom summaries.
 - Compare the full theorem type with the type compiled from the frozen sources at
   image build time. Its placeholder proof is not added to the replay environment.
 - Audit the replayed theorem's transitive dependencies against the axiom allowlist.

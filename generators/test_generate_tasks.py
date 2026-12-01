@@ -91,6 +91,24 @@ def generate_fixture_task(
     return root / "tasks/fixture"
 
 
+class OfflineExportTests(unittest.TestCase):
+    def test_agent_runs_offline_even_when_environment_allows_internet(self):
+        with TemporaryDirectory() as directory:
+            task = generate_fixture_task(Path(directory), "import Lean")
+            config = tomllib.loads((task / "task.toml").read_text(encoding="utf-8"))
+            self.assertIs(config["environment"]["allow_internet"], True)
+            self.assertEqual(config["agent"]["network_mode"], "no-network")
+            self.assertEqual(config["agent"]["timeout_sec"], 43200)
+            instruction = (task / "instruction.md").read_text(encoding="utf-8")
+            self.assertTrue(instruction.endswith(
+                "## Offline execution\n\n"
+                "Solve this task offline using only the local problem files and installed mathematical libraries. "
+                "Do not use web search or retrieve any external resources, including papers, reference proofs, "
+                "or solution code, through any tool or service.\n"
+            ))
+            self.assertNotIn("Internet access is enabled", instruction)
+
+
 class UnicodeHeaderTests(unittest.TestCase):
     def test_generated_checkers_preserve_non_bmp_header_and_reject_changes(self):
         header = 'theorem fixture (x : ℝ) :\n    𝓝 x = 𝓝 x ∧ ' + r'"a\\b\"c" = "a\\b\"c"'
