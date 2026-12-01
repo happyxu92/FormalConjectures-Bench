@@ -1,0 +1,26 @@
+generators/templates/instruction.md.tmpl
+  s_7e58f68466afff::t_2d9050d9e3845c 19
+  s_7e58f68466afff::t_ca5fddcf35e036 11-13,15-18,20
+  s_7e58f68466afff::t_5668cd9fcd7f6a 14
+generators/README.md
+  s_7e58f68466afff::t_1e69decfb5f127 24-27
+generators/test_generate_tasks.py
+  s_7e58f68466afff::t_a4444f0a7ebb1a 117,124-139
+  s_7e58f68466afff::t_9a810584f1efb2 140
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "f046fc1a123bd9eee7da583e5a41575b72362754",
+  "prompts": {},
+  "sessions": {
+    "s_7e58f68466afff": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "01a230c8-0d30-7785-a697-f709150cede4",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "xuhuan <weihuan.xh@antgroup.com>"
+    }
+  }
+}
