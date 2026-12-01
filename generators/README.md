@@ -21,6 +21,10 @@ fail the Docker build.
 Newest first. Previously exported task bundles must be regenerated to pick up
 these changes.
 
+- **Readable Lean cache artifacts.** Both images normalize `.lake/build`
+  permissions after the last root build. This lets the agent and verifier
+  build users read artifacts unpacked with mode `0600` without granting them
+  write access to the cached dependencies.
 - **Problem description and Lean 4 target.** `instruction.md` starts with the
   proof objective, followed by the theorem's source docstring and the generated
   `Target.lean` without the leading canary and copyright header.

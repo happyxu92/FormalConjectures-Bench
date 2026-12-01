@@ -414,6 +414,26 @@ def main (args : List String) : IO Unit := do
 
 
 class DockerfileTests(unittest.TestCase):
+    def test_normalizes_cached_build_artifacts_before_unprivileged_builds(self):
+        with TemporaryDirectory() as directory:
+            task = generate_fixture_task(Path(directory), "module\npublic import FormalConjecturesUtil", modern=True)
+            for path, next_step in [
+                ("environment/Dockerfile", "USER ubuntu"),
+                ("tests/Dockerfile", "-exec chown fcb-build:fcb-build"),
+            ]:
+                with self.subTest(path=path):
+                    dockerfile = (task / path).read_text(encoding="utf-8")
+                    before, marker, after = dockerfile.partition(
+                        "RUN find /opt/formal-conjectures /opt/formal-conjectures-bench-spec"
+                    )
+                    self.assertTrue(marker)
+                    self.assertIn("&& lake build +FormalConjecturesBench.Target", before)
+                    self.assertNotIn(next_step, before)
+                    normalize, chmod, remainder = after.partition("-exec chmod a+rX,go-w {} +\n")
+                    self.assertTrue(chmod)
+                    self.assertIn("-path '*/.lake/build/*'", normalize)
+                    self.assertIn(next_step, remainder)
+
     def generate_dockerfile(self, header: str, *, modern: bool = False) -> str:
         with TemporaryDirectory() as directory:
             task = generate_fixture_task(Path(directory), header, modern=modern)

@@ -5,3 +5,11 @@ RUN cp -a $checker_dir/golden_env /opt/formal-conjectures-bench-spec \
   && ln -s /opt/formal-conjectures/.lake/packages .lake/packages \
   && lake build +FormalConjecturesBench.Target \
   && chmod -R go-w /opt/formal-conjectures-bench-spec
+
+# leantar can extract cached artifacts with mode 0600. Normalize after the
+# last root build so unprivileged Lake can read them without write access.
+RUN find /opt/formal-conjectures /opt/formal-conjectures-bench-spec \
+    \( -path '*/.lake/build' -o -path '*/.lake/build/*' \) \
+    \( -type d -o -type f \) \
+    \( ! -perm -044 -o \( -type d ! -perm -011 \) -o -perm /022 \) \
+    -exec chmod a+rX,go-w {} +
