@@ -114,12 +114,29 @@ class InstructionExportTests(unittest.TestCase):
                 "## Problem description\n\nShow that $x = x$.\n\nA note with a nested comment /- nested -/.\n\n"
             ))
             _, _, lean_body = target.partition("\n")
-            self.assertIn(f"## Lean 4 target\n\n````lean\n{lean_body}````\n\n## Submission rules", instruction)
+            self.assertIn(f"## Lean 4 target\n\n````lean\n{lean_body}````\n\n## Proof plan", instruction)
             self.assertNotIn("harbor-canary", instruction)
             self.assertNotIn("Show that", target)  # Gold Target.lean still strips source comments.
             for unrelated in ("Unrelated", "Comment before attributes", "by trivial", "Original problem description"):
                 self.assertNotIn(unrelated, instruction)
             self.assertIn("def helper := True", target)
+
+    def test_requires_visible_proof_plan_before_code_and_in_final_reply(self):
+        with TemporaryDirectory() as directory:
+            task = generate_fixture_task(Path(directory), "import Lean")
+            instruction = (task / "instruction.md").read_text(encoding="utf-8")
+            _, heading, rest = instruction.partition("## Proof plan\n\n")
+            self.assertTrue(heading)
+            plan, heading, _ = rest.partition("\n## Submission rules\n")
+            self.assertTrue(heading)
+            for requirement in (
+                "Before writing the Lean 4 proof, share a visible, detailed proof plan.",
+                "intermediate lemmas or results",
+                "If you complete the task, include a **Proof plan** section in your final reply.",
+                "match the submitted Lean proof",
+                "checks you actually ran and their results",
+            ):
+                self.assertIn(requirement, plan)
 
     def test_omits_copyright_header_only_from_markdown(self):
         copyright_header = "/-\nCopyright 2025 The Formal Conjectures Authors.\nLicensed under the Apache License.\n-/\n"

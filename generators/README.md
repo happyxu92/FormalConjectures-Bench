@@ -21,6 +21,10 @@ fail the Docker build.
 Newest first. Previously exported task bundles must be regenerated to pick up
 these changes.
 
+- **Visible proof plan.** Generated `instruction.md` files ask the agent to
+  share a proof plan before writing Lean code and, on completion, include the
+  plan in its final reply alongside the actual verification results. This
+  does not change the verifier.
 - **Readable Lean cache artifacts.** Both images normalize `.lake/build`
   permissions after the last root build. This lets the agent and verifier
   build users read artifacts unpacked with mode `0600` without granting them
