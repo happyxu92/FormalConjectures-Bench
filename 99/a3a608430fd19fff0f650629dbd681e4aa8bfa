@@ -1,0 +1,24 @@
+generators/README.md
+  s_67bc25680c8f63::t_4914e663e016a9 24-27
+generators/templates/TrustedSpec.Dockerfile.tmpl
+  s_67bc25680c8f63::t_317d947ece5532 8-12
+  s_67bc25680c8f63::t_61da25d9fef431 13-15
+generators/test_generate_tasks.py
+  s_67bc25680c8f63::t_9b8c56f1d5fabb 417-436
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "99a3a608430fd19fff0f650629dbd681e4aa8bfa",
+  "prompts": {},
+  "sessions": {
+    "s_67bc25680c8f63": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "01a22ffa-495e-75f0-a4d5-bdc019c4d5db",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "xuhuan <weihuan.xh@antgroup.com>"
+    }
+  }
+}
