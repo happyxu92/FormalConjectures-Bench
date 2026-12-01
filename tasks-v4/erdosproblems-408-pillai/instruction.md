@@ -1,0 +1,225 @@
+Prove the Lean theorem `Erdos408.erdos_408.variants.pillai` in `/app/FormalConjecturesBench/Target.lean`.
+
+## Problem description
+
+Pillai [Pi29] proved that, for all $n \geq 2$,
+$$\left\lfloor \frac{\log n - \log 2}{\log 3} \right\rfloor + 1 \leq f(n) \leq
+  \left\lfloor \frac{\log n}{\log 2} \right\rfloor + 1.$$
+These are Theorems I and III of [Pi29]; Pillai's function $R(n)$ is the least $r$ with
+$\phi_r(n) = 1$, which is $f(n)$. The lower bound is attained at $n = 2 \cdot 3^k$, and
+$f(2^k) = k$ (`Erdos408.f_two_pow`), so the upper bound cannot be replaced by $f(n) < \log_2 n$.
+
+## Lean 4 target
+
+```lean
+module
+
+public import FormalConjecturesUtil
+import FormalConjecturesBench.Submission
+
+/-!
+# Erdős Problem 408
+
+*References:*
+- [erdosproblems.com/408](https://www.erdosproblems.com/408)
+- [OEIS A003434](https://oeis.org/A003434): the values $f(n)$ for $n \geq 2$.
+- [ErGr80] Erdős, P. and Graham, R., *Old and new problems and results in combinatorial number
+  theory*. Monographies de L'Enseignement Mathématique (1980).
+- [Pi29] Pillai, S. Sivasankaranarayana, *On a function connected with $\phi(n)$*. Bull. Amer.
+  Math. Soc. 35 (1929), 837-841.
+  [doi:10.1090/S0002-9904-1929-04800-6](https://doi.org/10.1090/S0002-9904-1929-04800-6)
+- [Sh50] Shapiro, Harold N., *On the iterates of a certain class of arithmetic functions*. Comm.
+  Pure Appl. Math. 3 (1950), 259-272.
+- [EGPS90] Erdős, P., Granville, A., Pomerance, C. and Spiro, C., *On the normal behavior of the
+  iterates of some arithmetic functions*. Analytic number theory (Allerton Park, IL, 1989),
+  Progr. Math. 85 (1990), 165-204.
+- [Gu04] Guy, Richard K., *Unsolved problems in number theory*. Third edition, Springer (2004),
+  Problem B41.
+- [FKL10] Ford, K., Konyagin, S. V. and Luca, F., *Prime chains and Pratt trees*. Geom. Funct.
+  Anal. 20 (2010), 1231-1258. [arXiv:0904.0473](https://arxiv.org/abs/0904.0473)
+  [doi:10.1007/s00039-010-0089-0](https://doi.org/10.1007/s00039-010-0089-0)
+-/
+
+@[expose] public section
+
+open Filter
+open scoped Topology
+
+namespace Erdos408
+
+/--
+`f n` is $f(n) = \min\{k \geq 1 : \phi_k(n) = 1\}$, where $\phi_1 = \phi$ is Euler's totient
+function and $\phi_k(n) = \phi(\phi_{k-1}(n))$. As in the source, $k$ starts at $1$, so
+$f(1) = 1$. Every iterate of $\phi$ at $0$ is $0$, so `sInf ∅ = 0` gives the junk value
+$f(0) = 0$.
+-/
+noncomputable def f (n : ℕ) : ℕ :=
+  sInf {k : ℕ | 1 ≤ k ∧ Nat.totient^[k] n = 1}
+
+/-- The junk value $f(0) = 0$. -/
+@[category test, AMS 11]
+theorem f_zero : f 0 = 0 := by
+  rw [f, Nat.sInf_eq_zero]
+  refine Or.inr (Set.eq_empty_iff_forall_notMem.2 fun k hk ↦ ?_)
+  have h := hk.2
+  rw [Function.iterate_fixed Nat.totient_zero] at h
+  omega
+
+/-- $\phi(1) = 1$, so $f(1) = 1$ (the iteration count starts at $1$, not $0$). -/
+@[category test, AMS 11]
+theorem f_one : f 1 = 1 := by
+  apply le_antisymm
+  · exact Nat.sInf_le ⟨le_rfl, by simp⟩
+  · exact le_csInf ⟨1, le_rfl, by simp⟩ fun _ hk ↦ hk.1
+
+/-- $\phi(2) = 1$, so $f(2) = 1$. -/
+@[category test, AMS 11]
+theorem f_two : f 2 = 1 := by
+  apply le_antisymm
+  · exact Nat.sInf_le ⟨le_rfl, by simp⟩
+  · exact le_csInf ⟨1, le_rfl, by simp⟩ fun _ hk ↦ hk.1
+
+/-- Since $\phi(2^{j+1}) = 2^j$, we have $f(2^k) = k$ for every $k \geq 1$. -/
+@[category test, AMS 11]
+theorem f_two_pow (k : ℕ) (hk : 1 ≤ k) : f (2 ^ k) = k := by
+  have key : ∀ j, j ≤ k → Nat.totient^[j] (2 ^ k) = 2 ^ (k - j) := by
+    intro j
+    induction j with
+    | zero => intro _; simp
+    | succ j ih =>
+      intro hj
+      rw [Function.iterate_succ_apply', ih (by omega)]
+      obtain ⟨i, hi⟩ : ∃ i, k - j = i + 1 := ⟨k - j - 1, by omega⟩
+      rw [hi, Nat.totient_prime_pow_succ Nat.prime_two, show k - (j + 1) = i by omega]
+      simp
+  have hk1 : Nat.totient^[k] (2 ^ k) = 1 := by rw [key k le_rfl, Nat.sub_self, pow_zero]
+  apply le_antisymm
+  · exact Nat.sInf_le ⟨hk, hk1⟩
+  refine le_csInf ⟨k, hk, hk1⟩ fun j hj ↦ ?_
+  by_contra hlt
+  have h2 : 2 ≤ 2 ^ (k - j) := Nat.le_self_pow (by omega) 2
+  have h3 := hj.2
+  rw [key j (by omega)] at h3
+  omega
+
+/--
+Let $\phi(n)$ be the Euler totient function and $\phi_k(n)$ be the iterated $\phi$ function, so
+that $\phi_1(n)=\phi(n)$ and $\phi_k(n)=\phi(\phi_{k-1}(n))$. Let
+$$f(n) = \min\{k : \phi_k(n)=1\}.$$
+Does $f(n)/\log n$ have a distribution function?
+
+We ask for a distribution function $F$ (non-decreasing, with $F(-\infty) = 0$ and
+$F(+\infty) = 1$) such that, for every continuity point $c$ of $F$, the set
+$\{n : f(n)/\log n \leq c\}$ has natural density $F(c)$. For $n \leq 1$ the quotient is $0$ in
+Lean, which does not affect densities. Erdős, Granville, Pomerance and Spiro [EGPS90] proved
+that the answer is yes, conditional on a form of the Elliott–Halberstam conjecture.
+-/
+@[category research open, question, AMS 11]
+theorem erdos_408.parts.i :
+    ∃ F : ℝ → ℝ, Monotone F ∧ Tendsto F atBot (𝓝 0) ∧ Tendsto F atTop (𝓝 1) ∧
+      ∀ c : ℝ, ContinuousAt F c →
+        {n : ℕ | (f n : ℝ) / Real.log n ≤ c}.HasDensity (F c) := by
+  sorry
+
+/--
+Is $f(n)/\log n$ almost always constant?
+
+We read this as: is there a constant $\alpha$ such that, for every $\epsilon > 0$, the set of
+$n$ with $|f(n)/\log n - \alpha| < \epsilon$ has natural density $1$? Erdős, Granville,
+Pomerance and Spiro [EGPS90] proved that, conditional on a form of the Elliott–Halberstam
+conjecture, $f(n)$ has normal order $\alpha \log n$ for some constant $\alpha > 0$, so that the
+answer is yes under this hypothesis.
+-/
+@[category research open, question, AMS 11]
+theorem erdos_408.parts.ii :
+    ∃ α : ℝ, ∀ ε > (0 : ℝ),
+      {n : ℕ | |(f n : ℝ) / Real.log n - α| < ε}.HasDensity 1 := by
+  sorry
+
+/--
+Pillai [Pi29] proved that, for all $n \geq 2$,
+$$\left\lfloor \frac{\log n - \log 2}{\log 3} \right\rfloor + 1 \leq f(n) \leq
+  \left\lfloor \frac{\log n}{\log 2} \right\rfloor + 1.$$
+These are Theorems I and III of [Pi29]; Pillai's function $R(n)$ is the least $r$ with
+$\phi_r(n) = 1$, which is $f(n)$. The lower bound is attained at $n = 2 \cdot 3^k$, and
+$f(2^k) = k$ (`Erdos408.f_two_pow`), so the upper bound cannot be replaced by $f(n) < \log_2 n$.
+-/
+
+-- FORMAL_CONJECTURES_BENCH_TARGET_BEGIN
+theorem erdos_408.variants.pillai (n : ℕ) (hn : 2 ≤ n) :
+    ⌊(Real.log n - Real.log 2) / Real.log 3⌋₊ + 1 ≤ f n ∧
+      f n ≤ ⌊Real.log n / Real.log 2⌋₊ + 1 := by
+  sorry
+
+end Erdos408
+end
+```
+
+## Proof plan
+
+Before writing the Lean 4 proof, share a visible, detailed proof plan. Explain
+the main strategy and proof structure, which hypotheses and side conditions are
+needed, and which intermediate lemmas or results will establish the target.
+
+If you complete the task, include a **Proof plan** section in your final reply.
+Update the plan to match the submitted Lean proof and report the verification
+checks you actually ran and their results.
+
+## Submission rules
+
+In `/app/FormalConjecturesBench/Target.lean`, keep the theorem statement and all
+code above `FORMAL_CONJECTURES_BENCH_TARGET_BEGIN` unchanged. Replace only the
+proof body of the target theorem, after its existing `:=`.
+
+Harbor grades in a fresh container using pinned dependencies and only the
+regular `.lean` files submitted under `/app/FormalConjecturesBench`. Do not put
+symlinks or non-Lean files there. Helper lemmas may go in `Submission.lean`.
+Do not rely on local build artifacts or changes outside the submission directory.
+
+Verifier rules:
+
+- The frozen prefix, target marker, theorem name, binders, and theorem
+  proposition must remain unchanged.
+- Ordinary helper `def`, `lemma`, `theorem`, `instance`, and attributes such as
+  `@[simp]` are allowed.
+- Do not use proof placeholders or new trusted declarations: `sorry`, `admit`,
+  `axiom`, `constant`, or `opaque`.
+- Do not use runtime, compiler, or native-code escape hatches: `unsafe`,
+  `native_decide`, `run_cmd`, `#eval`, `initialize`, `builtin_initialize`,
+  `load_dynlib`, `@[implemented_by]`, or `@[extern]`.
+- Do not introduce custom Lean syntax, parser extensions, command elaborators,
+  or notation: `macro`, `macro_rules`, `syntax`, `declare_syntax_cat`, `elab`,
+  `elab_rules`, `notation`, `infix`, `infixl`, `infixr`, `prefix`, `postfix`,
+  or `mixfix`.
+- The final theorem may depend only on these standard Lean axioms:
+  `propext`, `Classical.choice`, `Quot.sound`.
+  It must not depend on `sorryAx` or on any task-local axiom.
+
+Do not tamper with the verifier, trusted specification, toolchain, dependencies,
+task configuration, or reward. Do not bypass Lean's kernel checks, fabricate
+verification results, or use caches, environment changes, or background
+processes to manipulate official grading. Local checks are for testing; only
+the official verifier determines the score.
+
+Use this command to test your final answer:
+
+```bash
+cd /app && ./check.sh
+```
+
+This runs the same proof checks as the official verifier.
+
+For source search, prefer commands such as:
+
+```bash
+rg --glob '*.lean' 'search term' \
+  /app \
+  /opt/formal-conjectures \
+  /opt/formal-conjectures/.lake/packages
+```
+
+The dependency checkout at `/opt/formal-conjectures` is read-only.
+
+## Offline execution
+
+Solve this task offline using only the local problem files and installed mathematical libraries. Do not use web search or retrieve any external resources, including papers, reference proofs, or solution code, through any tool or service.

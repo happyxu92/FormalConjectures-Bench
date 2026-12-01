@@ -64,6 +64,16 @@ end Erdos12
 end
 ```
 
+## Proof plan
+
+Before writing the Lean 4 proof, share a visible, detailed proof plan. Explain
+the main strategy and proof structure, which hypotheses and side conditions are
+needed, and which intermediate lemmas or results will establish the target.
+
+If you complete the task, include a **Proof plan** section in your final reply.
+Update the plan to match the submitted Lean proof and report the verification
+checks you actually ran and their results.
+
 ## Submission rules
 
 In `/app/FormalConjecturesBench/Target.lean`, keep the theorem statement and all

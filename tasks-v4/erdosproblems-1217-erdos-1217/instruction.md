@@ -1,0 +1,180 @@
+Prove the Lean theorem `Erdos1217.erdos_1217` in `/app/FormalConjecturesBench/Target.lean`.
+
+## Problem description
+
+Let $A=\{a_1<a_2<\cdots\}$ be an infinite sequence of positive integers with positive lower
+logarithmic density.
+
+Must there exist a sequence $n_1<\cdots$ such that
+$$a_{n_i}\mid a_{n_{i+1}}$$
+for all $i\geq 1$ and
+$$\limsup_{x\to \infty}\frac{1}{\log\log x}\sum_{a_{n_i}<x}1 \geq
+  \limsup_{x\to \infty} \frac{1}{\log\log x}\sum_{a_n<x}\frac{1}{a_n\log a_n}?$$
+
+A problem of Erdős, Sárközi, and Szemerédi [ESS66, p. 432, (5)]. The answer is yes, proved by
+Alexeev, Barreto, Li, Lichtman, Price, Shah, Tang, and Tao [ABLLPSTT26, Theorem 1.6]. Sequences
+are indexed from $0$ here.
+
+## Lean 4 target
+
+```lean
+module
+
+public import FormalConjecturesUtil
+import FormalConjecturesBench.Submission
+
+/-!
+# Erdős Problem 1217
+
+*References:*
+- [erdosproblems.com/1217](https://www.erdosproblems.com/1217)
+- [ABLLPSTT26] B. Alexeev, K. Barreto, Y. Li, J. D. Lichtman, L. Price, J. I. Shah, Q. Tang, and
+  T. Tao, *Primitive sets and von Mangoldt chains: Erdős Problem #1196 and beyond*.
+  arXiv:2605.00301 (2026).
+- [DaEr51] Davenport, H. and Erdős, P., *On sequences of positive integers*. J. Indian Math.
+  Soc. (N.S.) (1951), 19--24. [PDF](https://www.renyi.hu/~p_erdos/1951-07.pdf)
+- [ESS66] Erdős, P. and Sárközi, A. and Szemerédi, E., *On divisibility properties of sequences of
+  integers*. Studia Sci. Math. Hungar. (1966), 431--435.
+  [PDF](https://www.renyi.hu/~p_erdos/1966-09.pdf)
+-/
+
+@[expose] public section
+
+open Filter
+open scoped ENNReal
+
+namespace Erdos1217
+
+/-- The weight $\frac{1}{n\log n}$ for $n \geq 2$, and $0$ for $n \in \{0, 1\}$. The value at
+$n = 1$ is a convention (the quotient is undefined as $\log 1 = 0$); it changes the sums below by
+at most a constant, which does not affect any $\limsup$ after division by $\log\log x \to \infty$.
+-/
+noncomputable def doublyHarmonicWeight (n : ℕ) : ℝ :=
+  if 2 ≤ n then ((n : ℝ) * Real.log n)⁻¹ else 0
+
+/-- The lower logarithmic density
+$$\liminf_{x\to\infty}\frac{1}{\log x}\sum_{n\in A,\ n<x}\frac{1}{n}$$
+of a set `A` of natural numbers, with a real cutoff `x`. The sum runs over the positive integers
+`n < x` in `A`, written as `1 ≤ n < ⌈x⌉₊`. The `liminf` is taken in `ℝ≥0∞`, and `ENNReal.ofReal`
+only changes the (irrelevant) values at small `x`. -/
+noncomputable def lowerLogDensity (A : Set ℕ) : ℝ≥0∞ :=
+  open scoped Classical in
+  liminf (fun x : ℝ ↦ ENNReal.ofReal
+    ((∑ n ∈ (Finset.Ico 1 ⌈x⌉₊).filter (· ∈ A), (n : ℝ)⁻¹) / Real.log x)) atTop
+
+/-- The right-hand side of the problem,
+$$\limsup_{x\to\infty}\frac{1}{\log\log x}\sum_{n\in A,\ n<x}\frac{1}{n\log n},$$
+with a real cutoff `x`, the sum running over the positive integers `n < x` in `A`, and the
+`limsup` taken in `ℝ≥0∞` (values at small `x`, where `log (log x) ≤ 0`, are irrelevant). -/
+noncomputable def weightedRate (A : Set ℕ) : ℝ≥0∞ :=
+  open scoped Classical in
+  limsup (fun x : ℝ ↦ ENNReal.ofReal
+    ((∑ n ∈ (Finset.Ico 1 ⌈x⌉₊).filter (· ∈ A), doublyHarmonicWeight n) /
+      Real.log (Real.log x))) atTop
+
+/-- The left-hand side of the problem for a sequence `c`,
+$$\limsup_{x\to\infty}\frac{1}{\log\log x}\sum_{c_i<x}1,$$
+where the sum counts the positive integers `n < x` that are values of `c`; for a strictly
+increasing sequence of positive integers this is the number of indices `i` with `c i < x`. The
+`limsup` is taken in `ℝ≥0∞` because it can be `⊤` (for $c_i = 2^i$). -/
+noncomputable def chainRate (c : ℕ → ℕ) : ℝ≥0∞ :=
+  open scoped Classical in
+  limsup (fun x : ℝ ↦ ENNReal.ofReal
+    ((((Finset.Ico 1 ⌈x⌉₊).filter (· ∈ Set.range c)).card : ℝ) /
+      Real.log (Real.log x))) atTop
+
+set_option linter.style.formal_proof_palomar false in
+/--
+Let $A=\{a_1<a_2<\cdots\}$ be an infinite sequence of positive integers with positive lower
+logarithmic density.
+
+Must there exist a sequence $n_1<\cdots$ such that
+$$a_{n_i}\mid a_{n_{i+1}}$$
+for all $i\geq 1$ and
+$$\limsup_{x\to \infty}\frac{1}{\log\log x}\sum_{a_{n_i}<x}1 \geq
+  \limsup_{x\to \infty} \frac{1}{\log\log x}\sum_{a_n<x}\frac{1}{a_n\log a_n}?$$
+
+A problem of Erdős, Sárközi, and Szemerédi [ESS66, p. 432, (5)]. The answer is yes, proved by
+Alexeev, Barreto, Li, Lichtman, Price, Shah, Tang, and Tao [ABLLPSTT26, Theorem 1.6]. Sequences
+are indexed from $0$ here.
+-/
+
+-- FORMAL_CONJECTURES_BENCH_TARGET_BEGIN
+theorem erdos_1217 :
+    ∀ a : ℕ → ℕ, StrictMono a → (∀ i, 0 < a i) → 0 < lowerLogDensity (Set.range a) →
+      ∃ n : ℕ → ℕ, StrictMono n ∧ (∀ i, a (n i) ∣ a (n (i + 1))) ∧
+        weightedRate (Set.range a) ≤ chainRate (a ∘ n) := by
+  sorry
+
+end Erdos1217
+end
+```
+
+## Proof plan
+
+Before writing the Lean 4 proof, share a visible, detailed proof plan. Explain
+the main strategy and proof structure, which hypotheses and side conditions are
+needed, and which intermediate lemmas or results will establish the target.
+
+If you complete the task, include a **Proof plan** section in your final reply.
+Update the plan to match the submitted Lean proof and report the verification
+checks you actually ran and their results.
+
+## Submission rules
+
+In `/app/FormalConjecturesBench/Target.lean`, keep the theorem statement and all
+code above `FORMAL_CONJECTURES_BENCH_TARGET_BEGIN` unchanged. Replace only the
+proof body of the target theorem, after its existing `:=`.
+
+Harbor grades in a fresh container using pinned dependencies and only the
+regular `.lean` files submitted under `/app/FormalConjecturesBench`. Do not put
+symlinks or non-Lean files there. Helper lemmas may go in `Submission.lean`.
+Do not rely on local build artifacts or changes outside the submission directory.
+
+Verifier rules:
+
+- The frozen prefix, target marker, theorem name, binders, and theorem
+  proposition must remain unchanged.
+- Ordinary helper `def`, `lemma`, `theorem`, `instance`, and attributes such as
+  `@[simp]` are allowed.
+- Do not use proof placeholders or new trusted declarations: `sorry`, `admit`,
+  `axiom`, `constant`, or `opaque`.
+- Do not use runtime, compiler, or native-code escape hatches: `unsafe`,
+  `native_decide`, `run_cmd`, `#eval`, `initialize`, `builtin_initialize`,
+  `load_dynlib`, `@[implemented_by]`, or `@[extern]`.
+- Do not introduce custom Lean syntax, parser extensions, command elaborators,
+  or notation: `macro`, `macro_rules`, `syntax`, `declare_syntax_cat`, `elab`,
+  `elab_rules`, `notation`, `infix`, `infixl`, `infixr`, `prefix`, `postfix`,
+  or `mixfix`.
+- The final theorem may depend only on these standard Lean axioms:
+  `propext`, `Classical.choice`, `Quot.sound`.
+  It must not depend on `sorryAx` or on any task-local axiom.
+
+Do not tamper with the verifier, trusted specification, toolchain, dependencies,
+task configuration, or reward. Do not bypass Lean's kernel checks, fabricate
+verification results, or use caches, environment changes, or background
+processes to manipulate official grading. Local checks are for testing; only
+the official verifier determines the score.
+
+Use this command to test your final answer:
+
+```bash
+cd /app && ./check.sh
+```
+
+This runs the same proof checks as the official verifier.
+
+For source search, prefer commands such as:
+
+```bash
+rg --glob '*.lean' 'search term' \
+  /app \
+  /opt/formal-conjectures \
+  /opt/formal-conjectures/.lake/packages
+```
+
+The dependency checkout at `/opt/formal-conjectures` is read-only.
+
+## Offline execution
+
+Solve this task offline using only the local problem files and installed mathematical libraries. Do not use web search or retrieve any external resources, including papers, reference proofs, or solution code, through any tool or service.

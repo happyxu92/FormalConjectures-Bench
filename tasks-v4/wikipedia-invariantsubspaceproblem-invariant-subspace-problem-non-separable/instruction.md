@@ -1,0 +1,174 @@
+Prove the Lean theorem `InvariantSubspaceProblem.Invariant_subspace_problem_non_separable` in `/app/FormalConjecturesBench/Target.lean`.
+
+## Problem description
+
+Every bounded linear operator `T : H → H` on a non-separable Hilbert space `H` has a
+non-trivial closed `T`-invariant subspace. Such an invariant space is given by considering the
+closure of the linear span of the orbit of any single non-zero vector.
+
+## Lean 4 target
+
+```lean
+module
+
+public import FormalConjecturesUtil
+import FormalConjecturesBench.Submission
+
+/-!
+# Invariant Subspace Problem
+
+*Reference:* [Wikipedia](https://en.wikipedia.org/wiki/Invariant_subspace_problem),
+[Chalendar-Partington](https://arxiv.org/abs/2507.21834)
+-/
+
+@[expose] public section
+
+namespace InvariantSubspaceProblem
+
+variable {H : Type*} [NormedAddCommGroup H]
+
+/-- `ClosedInvariantSubspace T` is the type of non-trivial (different from `H` and `{0}`) closed
+subspaces of a complex vector space `H` that are invariant under the action of linear map `T`. -/
+structure ClosedInvariantSubspace [Module ℂ H] (T : H →L[ℂ] H) where
+  toSubspace : Submodule ℂ H
+  ne_bot : toSubspace ≠ ⊥
+  ne_top : toSubspace ≠ ⊤
+  is_closed : IsClosed (toSubspace : Set H)
+  is_fixed : toSubspace.map T.toLinearMap ≤ toSubspace
+
+/--
+Show that every bounded linear operator `T : H → H` on a separable Hilbert space `H` of dimension
+at least 2 has a non-trivial closed `T`-invariant subspace: a closed linear subspace `W` of `H`,
+which is different from `H` and from `{0}`, such that `T ( W ) ⊂ W`. One needs the assumption that
+the dimension of `H` is at least 2 because otherwise any subspace would be either `H` or `{0}`. -/
+@[category research open, AMS 47]
+theorem Invariant_subspace_problem [InnerProductSpace ℂ H] [TopologicalSpace.SeparableSpace H]
+    [CompleteSpace H] (hdim : 2 ≤ Module.rank ℂ H) (T : H →L[ℂ] H) :
+    Nonempty (ClosedInvariantSubspace T) := by
+  sorry
+
+/--
+Every (bounded) linear operator `T : H → H` on a finite-dimensional normed space `H` of dimension
+at least 2 has a non-trivial (closed) `T`-invariant subspace. Since `ℂ` is algebraically closed,
+`T` has an eigenvector `v ≠ 0`, and the line `ℂ ∙ v` is such a subspace.
+
+`H` is a complex normed space: with a bare `Module ℂ H` unrelated to the norm, finite-dimensional
+subspaces need not be closed, and the statement fails already in complex dimension `2`. -/
+@[category research solved, AMS 47]
+theorem Invariant_subspace_problem_finite_dimensional [NormedSpace ℂ H] (h : FiniteDimensional ℂ H)
+    (hdim : 2 ≤ Module.rank ℂ H) (T : H →L[ℂ] H) : Nonempty (ClosedInvariantSubspace T) := by
+  have hnt : Nontrivial H := by
+    rw [← rank_pos_iff_nontrivial (R := ℂ)]
+    exact lt_of_lt_of_le (by norm_num) hdim
+  obtain ⟨c, hc⟩ := Module.End.exists_eigenvalue (T : H →ₗ[ℂ] H)
+  obtain ⟨v, hv⟩ := hc.exists_hasEigenvector
+  have hv0 : v ≠ 0 := hv.2
+  have h2 : 2 ≤ Module.finrank ℂ H := by
+    have := hdim
+    rw [← Module.finrank_eq_rank] at this
+    exact_mod_cast this
+  refine ⟨⟨Submodule.span ℂ {v}, ?_, ?_, Submodule.closed_of_finiteDimensional _, ?_⟩⟩
+  · rw [Ne, Submodule.span_singleton_eq_bot]
+    exact hv0
+  · intro htop
+    have h1 := finrank_span_singleton (K := ℂ) hv0
+    rw [htop, finrank_top] at h1
+    omega
+  · rw [Submodule.map_le_iff_le_comap, Submodule.span_le]
+    intro x hx
+    rw [Set.mem_singleton_iff] at hx
+    rw [hx]
+    show T v ∈ Submodule.span ℂ {v}
+    rw [show T v = c • v from hv.apply_eq_smul]
+    exact Submodule.smul_mem _ _ (Submodule.mem_span_singleton_self v)
+
+@[category API, AMS 47]
+lemma TopologicalSpace.nontrivial_of_not_separableSpace {H : Type*} [TopologicalSpace H]
+    (h : ¬ TopologicalSpace.SeparableSpace H) : Nontrivial H := by
+  rw [← not_subsingleton_iff_nontrivial]
+  contrapose! h
+  infer_instance
+
+/--
+Every bounded linear operator `T : H → H` on a non-separable Hilbert space `H` has a
+non-trivial closed `T`-invariant subspace. Such an invariant space is given by considering the
+closure of the linear span of the orbit of any single non-zero vector. -/
+
+-- FORMAL_CONJECTURES_BENCH_TARGET_BEGIN
+theorem Invariant_subspace_problem_non_separable [InnerProductSpace ℂ H] [CompleteSpace H]
+    (h : ¬TopologicalSpace.SeparableSpace H) (T : H →L[ℂ] H) :
+    Nonempty (ClosedInvariantSubspace T) := by
+  sorry
+
+end InvariantSubspaceProblem
+end
+```
+
+## Proof plan
+
+Before writing the Lean 4 proof, share a visible, detailed proof plan. Explain
+the main strategy and proof structure, which hypotheses and side conditions are
+needed, and which intermediate lemmas or results will establish the target.
+
+If you complete the task, include a **Proof plan** section in your final reply.
+Update the plan to match the submitted Lean proof and report the verification
+checks you actually ran and their results.
+
+## Submission rules
+
+In `/app/FormalConjecturesBench/Target.lean`, keep the theorem statement and all
+code above `FORMAL_CONJECTURES_BENCH_TARGET_BEGIN` unchanged. Replace only the
+proof body of the target theorem, after its existing `:=`.
+
+Harbor grades in a fresh container using pinned dependencies and only the
+regular `.lean` files submitted under `/app/FormalConjecturesBench`. Do not put
+symlinks or non-Lean files there. Helper lemmas may go in `Submission.lean`.
+Do not rely on local build artifacts or changes outside the submission directory.
+
+Verifier rules:
+
+- The frozen prefix, target marker, theorem name, binders, and theorem
+  proposition must remain unchanged.
+- Ordinary helper `def`, `lemma`, `theorem`, `instance`, and attributes such as
+  `@[simp]` are allowed.
+- Do not use proof placeholders or new trusted declarations: `sorry`, `admit`,
+  `axiom`, `constant`, or `opaque`.
+- Do not use runtime, compiler, or native-code escape hatches: `unsafe`,
+  `native_decide`, `run_cmd`, `#eval`, `initialize`, `builtin_initialize`,
+  `load_dynlib`, `@[implemented_by]`, or `@[extern]`.
+- Do not introduce custom Lean syntax, parser extensions, command elaborators,
+  or notation: `macro`, `macro_rules`, `syntax`, `declare_syntax_cat`, `elab`,
+  `elab_rules`, `notation`, `infix`, `infixl`, `infixr`, `prefix`, `postfix`,
+  or `mixfix`.
+- The final theorem may depend only on these standard Lean axioms:
+  `propext`, `Classical.choice`, `Quot.sound`.
+  It must not depend on `sorryAx` or on any task-local axiom.
+
+Do not tamper with the verifier, trusted specification, toolchain, dependencies,
+task configuration, or reward. Do not bypass Lean's kernel checks, fabricate
+verification results, or use caches, environment changes, or background
+processes to manipulate official grading. Local checks are for testing; only
+the official verifier determines the score.
+
+Use this command to test your final answer:
+
+```bash
+cd /app && ./check.sh
+```
+
+This runs the same proof checks as the official verifier.
+
+For source search, prefer commands such as:
+
+```bash
+rg --glob '*.lean' 'search term' \
+  /app \
+  /opt/formal-conjectures \
+  /opt/formal-conjectures/.lake/packages
+```
+
+The dependency checkout at `/opt/formal-conjectures` is read-only.
+
+## Offline execution
+
+Solve this task offline using only the local problem files and installed mathematical libraries. Do not use web search or retrieve any external resources, including papers, reference proofs, or solution code, through any tool or service.

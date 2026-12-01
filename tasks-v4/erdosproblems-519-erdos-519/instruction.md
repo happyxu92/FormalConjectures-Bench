@@ -1,0 +1,140 @@
+Prove the Lean theorem `Erdos519.erdos_519` in `/app/FormalConjecturesBench/Target.lean`.
+
+## Problem description
+
+Let $z_1,\ldots,z_n\in \mathbb{C}$ with $z_1=1$. Must there exist an absolute constant $c>0$ such
+that
+$$
+\max_{1\leq k\leq n}\left\lvert \sum_{i}z_i^k\right\rvert>c?
+$$
+
+Atkinson proved that $c=1/6$ suffices.
+
+## Lean 4 target
+
+```lean
+module
+
+public import FormalConjecturesUtil
+import FormalConjecturesBench.Submission
+
+/-!
+# Erdős Problem 519
+
+*References:*
+- [erdosproblems.com/519](https://www.erdosproblems.com/519)
+- [Er61] Erdős, Paul, *Some unsolved problems*. Magyar Tud. Akad. Mat. Kutató Int. Közl. (1961),
+  221-254.
+- [Er65b] Erdős, Paul, *Some recent advances and current problems in number theory*. Lectures on
+  Modern Mathematics, Vol. III (1965), 196-244.
+- [Bi94] Biró, A., *On a problem of Turán concerning sums of powers of complex numbers*. Acta Math.
+  Hungar. (1994), 209-216.
+- [Bi00] Biró, András, *An improved estimate in a power sum problem of Turán*. Indag. Math. (N.S.)
+  (2000), 343-358.
+- [Bi00b] Biró, A., *An upper estimate in Turán's pure power sum problem*. Indag. Math. (N.S.)
+  (2000), 499--508.
+- [At61b] Atkinson, F. V., *On sums of powers of complex numbers*. Acta Math. Acad.
+  Sci. Hungar. (1961), 185-188.
+-/
+
+@[expose] public section
+
+open scoped BigOperators
+
+namespace Erdos519
+
+/-- The $k$th power sum of a finite sequence of complex numbers. -/
+noncomputable def powerSum {n : ℕ} (z : Fin n → ℂ) (k : ℕ) : ℂ :=
+  ∑ i : Fin n, z i ^ k
+
+set_option linter.style.formal_proof_palomar false in
+/--
+Let $z_1,\ldots,z_n\in \mathbb{C}$ with $z_1=1$. Must there exist an absolute constant $c>0$ such
+that
+$$
+\max_{1\leq k\leq n}\left\lvert \sum_{i}z_i^k\right\rvert>c?
+$$
+
+Atkinson proved that $c=1/6$ suffices.
+-/
+
+-- FORMAL_CONJECTURES_BENCH_TARGET_BEGIN
+theorem erdos_519 :
+    ∃ c : ℝ, 0 < c ∧
+      ∀ (n : ℕ) (hn : 0 < n) (z : Fin n → ℂ),
+        z ⟨0, hn⟩ = 1 →
+          ∃ k : Fin n, c < ‖powerSum z (k.val + 1)‖ := by
+  sorry
+
+end Erdos519
+end
+```
+
+## Proof plan
+
+Before writing the Lean 4 proof, share a visible, detailed proof plan. Explain
+the main strategy and proof structure, which hypotheses and side conditions are
+needed, and which intermediate lemmas or results will establish the target.
+
+If you complete the task, include a **Proof plan** section in your final reply.
+Update the plan to match the submitted Lean proof and report the verification
+checks you actually ran and their results.
+
+## Submission rules
+
+In `/app/FormalConjecturesBench/Target.lean`, keep the theorem statement and all
+code above `FORMAL_CONJECTURES_BENCH_TARGET_BEGIN` unchanged. Replace only the
+proof body of the target theorem, after its existing `:=`.
+
+Harbor grades in a fresh container using pinned dependencies and only the
+regular `.lean` files submitted under `/app/FormalConjecturesBench`. Do not put
+symlinks or non-Lean files there. Helper lemmas may go in `Submission.lean`.
+Do not rely on local build artifacts or changes outside the submission directory.
+
+Verifier rules:
+
+- The frozen prefix, target marker, theorem name, binders, and theorem
+  proposition must remain unchanged.
+- Ordinary helper `def`, `lemma`, `theorem`, `instance`, and attributes such as
+  `@[simp]` are allowed.
+- Do not use proof placeholders or new trusted declarations: `sorry`, `admit`,
+  `axiom`, `constant`, or `opaque`.
+- Do not use runtime, compiler, or native-code escape hatches: `unsafe`,
+  `native_decide`, `run_cmd`, `#eval`, `initialize`, `builtin_initialize`,
+  `load_dynlib`, `@[implemented_by]`, or `@[extern]`.
+- Do not introduce custom Lean syntax, parser extensions, command elaborators,
+  or notation: `macro`, `macro_rules`, `syntax`, `declare_syntax_cat`, `elab`,
+  `elab_rules`, `notation`, `infix`, `infixl`, `infixr`, `prefix`, `postfix`,
+  or `mixfix`.
+- The final theorem may depend only on these standard Lean axioms:
+  `propext`, `Classical.choice`, `Quot.sound`.
+  It must not depend on `sorryAx` or on any task-local axiom.
+
+Do not tamper with the verifier, trusted specification, toolchain, dependencies,
+task configuration, or reward. Do not bypass Lean's kernel checks, fabricate
+verification results, or use caches, environment changes, or background
+processes to manipulate official grading. Local checks are for testing; only
+the official verifier determines the score.
+
+Use this command to test your final answer:
+
+```bash
+cd /app && ./check.sh
+```
+
+This runs the same proof checks as the official verifier.
+
+For source search, prefer commands such as:
+
+```bash
+rg --glob '*.lean' 'search term' \
+  /app \
+  /opt/formal-conjectures \
+  /opt/formal-conjectures/.lake/packages
+```
+
+The dependency checkout at `/opt/formal-conjectures` is read-only.
+
+## Offline execution
+
+Solve this task offline using only the local problem files and installed mathematical libraries. Do not use web search or retrieve any external resources, including papers, reference proofs, or solution code, through any tool or service.

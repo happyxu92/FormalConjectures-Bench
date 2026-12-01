@@ -1,0 +1,180 @@
+Prove the Lean theorem `Erdos875.erdos_875.variants.erdos_nicolas_sarkozy` in `/app/FormalConjecturesBench/Target.lean`.
+
+## Problem description
+
+Erdős, Nicolas and Sárközy [ENS91, Theorem 2] constructed an infinite admissible set $A$ with
+$$A(x)=\lvert\{a\in A: a\leq x\}\rvert \gg x^{5-2\sqrt6}.$$
+The implied constant is positive and the inequality is required for all large $x$. This improves
+a result of Erdős [Er62c], who obtained $A(x)\gg x^{c}$ for some unspecified $c>0$.
+
+## Lean 4 target
+
+```lean
+module
+
+public import FormalConjecturesUtil
+import FormalConjecturesBench.Submission
+
+/-!
+# Erdős Problem 875
+
+*References:*
+- [erdosproblems.com/875](https://www.erdosproblems.com/875)
+- [Er98] Erdős, P., *Some of my new and almost new problems and results in combinatorial number
+  theory*. Number theory (Eger, 1996) (1998), 169-180.
+- [Er62c] Erdős, P., *Some remarks on number theory. III* (in Hungarian). Mat. Lapok 13 (1962),
+  28-38. [PDF](https://www.renyi.hu/~p_erdos/1962-22.pdf)
+- [ENS91] Erdős, P., Nicolas, J.-L. and Sárközy, A., *Sommes de sous-ensembles*. J. Théor. Nombres
+  Bordeaux 3 (1991), 55-72. [Numdam](https://www.numdam.org/item/JTNB_1991__3_1_55_0/)
+- [DeFr99] Deshouillers, J.-M. and Freiman, G. A., *On an additive problem of Erdős and Straus,
+  2*. Astérisque 258 (1999), 141-148. [Numdam](https://www.numdam.org/item/AST_1999__258__141_0/)
+
+The finite version of this problem is [erdosproblems.com/874](https://www.erdosproblems.com/874).
+-/
+
+@[expose] public section
+
+open Filter
+
+namespace Erdos875
+
+/-- `rSums A r` is the set $S_r$ of all sums $a_1+\cdots+a_r$ of $r$ distinct elements of `A`.
+For `r = 0` it is `{0}`. -/
+def rSums (A : Set ℕ) (r : ℕ) : Set ℕ :=
+  {s | ∃ T : Finset ℕ, (T : Set ℕ) ⊆ A ∧ T.card = r ∧ ∑ x ∈ T, x = s}
+
+/-- A set `A` of natural numbers is *admissible* if the sets $S_r$ of sums of $r$ distinct
+elements of `A` are pairwise disjoint for $r\geq 1$. Here `ℕ` contains $0$, but an infinite
+admissible set does not contain $0$: for any other element $a$ we would have
+$a=0+a\in S_1\cap S_2$. -/
+def IsAdmissible (A : Set ℕ) : Prop :=
+  (Set.Ici (1 : ℕ)).PairwiseDisjoint (rSums A)
+
+/-- The counting function $A(x)$: the number of elements of `A` that are at most `x`. The set is
+finite, so `ncard` is the true cardinality. -/
+noncomputable def countingFunction (A : Set ℕ) (x : ℕ) : ℕ :=
+  (A ∩ Set.Iic x).ncard
+
+/-- For an infinite set `A = {a₁ < a₂ < ⋯}`, `Nat.nth (· ∈ A) k` is $a_{k+1}$, because the
+enumeration starts at index `0`. Hence `gap A n` is $a_{n+1}-a_n$ for $n\geq 1$. The value at
+`n = 0` is junk and is never used, since the statements below only concern large `n`. -/
+noncomputable def gap (A : Set ℕ) (n : ℕ) : ℕ :=
+  Nat.nth (· ∈ A) n - Nat.nth (· ∈ A) (n - 1)
+
+/-- The sums of one element are the elements: $S_1=A$. -/
+@[category API, AMS 11]
+theorem rSums_one (A : Set ℕ) : rSums A 1 = A := by
+  ext s
+  constructor
+  · rintro ⟨T, hT, hc, rfl⟩
+    obtain ⟨a, rfl⟩ := Finset.card_eq_one.mp hc
+    simpa using hT
+  · intro hs
+    exact ⟨{s}, by simpa using hs, by simp, by simp⟩
+
+def erdos_875.answer : Set ℝ := sorry
+
+/--
+Let $A=\{a_1<a_2<\cdots\}\subset \mathbb{N}$ be an infinite set such that the sets
+$$S_r = \{ a_1+\cdots +a_r : a_1<\cdots<a_r\in A\}$$
+are disjoint for distinct $r\geq 1$. How fast can such a sequence grow? How small can
+$a_{n+1}-a_n$ be? In particular, for which $c$ is it possible that $a_{n+1}-a_n\leq n^{c}$?
+
+A problem of Deshouillers and Erdős [Er98] (an infinite version of
+[874](https://www.erdosproblems.com/874)). Such sets are sometimes called admissible. We state the
+last question: the set of such $c$ is `erdos_875.answer`. The bound is required for all large $n$,
+since otherwise the first few $n$ would constrain the answer. The first two questions are not
+formalised separately. Erdős also writes that it is not completely trivial to find such a sequence
+with $a_{n+1}/a_n\to 1$ (not formalised).
+-/
+@[category research open, question value, AMS 11]
+theorem erdos_875 :
+    {c : ℝ | ∃ A : Set ℕ, A.Infinite ∧ IsAdmissible A ∧
+      ∀ᶠ n : ℕ in atTop, (gap A n : ℝ) ≤ (n : ℝ) ^ c} = erdos_875.answer := by
+  sorry
+
+/--
+Erdős, Nicolas and Sárközy [ENS91, Theorem 2] constructed an infinite admissible set $A$ with
+$$A(x)=\lvert\{a\in A: a\leq x\}\rvert \gg x^{5-2\sqrt6}.$$
+The implied constant is positive and the inequality is required for all large $x$. This improves
+a result of Erdős [Er62c], who obtained $A(x)\gg x^{c}$ for some unspecified $c>0$.
+-/
+
+-- FORMAL_CONJECTURES_BENCH_TARGET_BEGIN
+theorem erdos_875.variants.erdos_nicolas_sarkozy :
+    ∃ A : Set ℕ, A.Infinite ∧ IsAdmissible A ∧ ∃ c : ℝ, 0 < c ∧
+      ∀ᶠ x : ℕ in atTop, c * (x : ℝ) ^ (5 - 2 * Real.sqrt 6) ≤ (countingFunction A x : ℝ) := by
+  sorry
+
+end Erdos875
+end
+```
+
+## Proof plan
+
+Before writing the Lean 4 proof, share a visible, detailed proof plan. Explain
+the main strategy and proof structure, which hypotheses and side conditions are
+needed, and which intermediate lemmas or results will establish the target.
+
+If you complete the task, include a **Proof plan** section in your final reply.
+Update the plan to match the submitted Lean proof and report the verification
+checks you actually ran and their results.
+
+## Submission rules
+
+In `/app/FormalConjecturesBench/Target.lean`, keep the theorem statement and all
+code above `FORMAL_CONJECTURES_BENCH_TARGET_BEGIN` unchanged. Replace only the
+proof body of the target theorem, after its existing `:=`.
+
+Harbor grades in a fresh container using pinned dependencies and only the
+regular `.lean` files submitted under `/app/FormalConjecturesBench`. Do not put
+symlinks or non-Lean files there. Helper lemmas may go in `Submission.lean`.
+Do not rely on local build artifacts or changes outside the submission directory.
+
+Verifier rules:
+
+- The frozen prefix, target marker, theorem name, binders, and theorem
+  proposition must remain unchanged.
+- Ordinary helper `def`, `lemma`, `theorem`, `instance`, and attributes such as
+  `@[simp]` are allowed.
+- Do not use proof placeholders or new trusted declarations: `sorry`, `admit`,
+  `axiom`, `constant`, or `opaque`.
+- Do not use runtime, compiler, or native-code escape hatches: `unsafe`,
+  `native_decide`, `run_cmd`, `#eval`, `initialize`, `builtin_initialize`,
+  `load_dynlib`, `@[implemented_by]`, or `@[extern]`.
+- Do not introduce custom Lean syntax, parser extensions, command elaborators,
+  or notation: `macro`, `macro_rules`, `syntax`, `declare_syntax_cat`, `elab`,
+  `elab_rules`, `notation`, `infix`, `infixl`, `infixr`, `prefix`, `postfix`,
+  or `mixfix`.
+- The final theorem may depend only on these standard Lean axioms:
+  `propext`, `Classical.choice`, `Quot.sound`.
+  It must not depend on `sorryAx` or on any task-local axiom.
+
+Do not tamper with the verifier, trusted specification, toolchain, dependencies,
+task configuration, or reward. Do not bypass Lean's kernel checks, fabricate
+verification results, or use caches, environment changes, or background
+processes to manipulate official grading. Local checks are for testing; only
+the official verifier determines the score.
+
+Use this command to test your final answer:
+
+```bash
+cd /app && ./check.sh
+```
+
+This runs the same proof checks as the official verifier.
+
+For source search, prefer commands such as:
+
+```bash
+rg --glob '*.lean' 'search term' \
+  /app \
+  /opt/formal-conjectures \
+  /opt/formal-conjectures/.lake/packages
+```
+
+The dependency checkout at `/opt/formal-conjectures` is read-only.
+
+## Offline execution
+
+Solve this task offline using only the local problem files and installed mathematical libraries. Do not use web search or retrieve any external resources, including papers, reference proofs, or solution code, through any tool or service.

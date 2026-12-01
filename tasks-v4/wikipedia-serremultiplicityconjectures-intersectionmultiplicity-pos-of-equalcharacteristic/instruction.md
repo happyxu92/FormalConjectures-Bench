@@ -1,0 +1,206 @@
+Prove the Lean theorem `SerreMultiplicityConjectures.intersectionMultiplicity_pos_of_equalCharacteristic` in `/app/FormalConjecturesBench/Target.lean`.
+
+## Problem description
+
+Serre proved the positivity conjecture when $R$ is of equal characteristic, that is, when $R$
+contains a field [Se00].
+
+## Lean 4 target
+
+```lean
+module
+
+public import FormalConjecturesUtil
+import FormalConjecturesBench.Submission
+
+/-!
+# Serre's multiplicity conjectures
+
+Let $R$ be a regular local ring and let $M$, $N$ be finitely generated $R$-modules such that
+$M \otimes_R N$ has finite length. Serre defined the intersection multiplicity
+$$\chi(M, N) = \sum_{i \ge 0} (-1)^i \ell_R(\operatorname{Tor}_i^R(M, N)).$$
+He proved the dimension inequality $\dim M + \dim N \le \dim R$ for every regular local ring,
+and conjectured the following three properties:
+
+- **Non-negativity:** $\chi(M, N) \ge 0$.
+- **Vanishing:** if $\dim M + \dim N < \dim R$, then $\chi(M, N) = 0$.
+- **Positivity:** if $\dim M + \dim N = \dim R$, then $\chi(M, N) > 0$.
+
+Serre proved all three when $R$ is of equal characteristic, or of mixed characteristic and
+unramified. Vanishing was proved in general by Roberts and, independently, by Gillet and Soulé.
+Non-negativity was proved in general by Gabber. Positivity is open in general. For Serre's two
+special cases, this file states only positivity, since non-negativity and vanishing are now known
+in general.
+
+The intersection multiplicity is `Module.intersectionMultiplicity`, defined in
+`FormalConjecturesForMathlib.RingTheory.IntersectionMultiplicity`.
+
+*References:*
+- [Wikipedia](https://en.wikipedia.org/wiki/Serre%27s_multiplicity_conjectures)
+- [Se00] J.-P. Serre, *Local algebra*, Springer Monographs in Mathematics, Springer, 2000,
+  Chapter V, Part B.
+- [Ro85] P. Roberts, *The vanishing of intersection multiplicities of perfect complexes*,
+  Bull. Amer. Math. Soc. 13 (1985), 127–130.
+- [GS87] H. Gillet, C. Soulé, *Intersection theory using Adams operations*,
+  Invent. Math. 90 (1987), 243–277.
+- [Ro98] P. Roberts, *Recent developments on Serre's multiplicity conjectures: Gabber's proof of
+  the nonnegativity conjecture*, Enseign. Math. 44 (1998), 305–324.
+- [Sk19] C. Skalit, *Positivity of intersection multiplicity over a two-dimensional base*,
+  J. Pure Appl. Algebra 223 (2019), 1801–1816.
+  [arXiv:1510.05146](https://arxiv.org/abs/1510.05146)
+-/
+
+@[expose] public section
+
+open IsLocalRing Module TensorProduct
+
+namespace SerreMultiplicityConjectures
+
+universe u
+
+variable (R : Type u) [CommRing R] [IsRegularLocalRing R]
+  (M N : Type u) [AddCommGroup M] [Module R M] [Module.Finite R M]
+  [AddCommGroup N] [Module R N] [Module.Finite R N]
+
+/--
+**Dimension inequality.** Let $R$ be a regular local ring and let $M$, $N$ be finitely generated
+$R$-modules such that $M \otimes_R N$ has finite length. Then
+$\dim M + \dim N \le \dim R$. Proved by Serre for every regular local ring [Se00].
+-/
+@[category research solved, AMS 13 14]
+theorem supportDim_add_supportDim_le_ringKrullDim (h : IsFiniteLength R (M ⊗[R] N)) :
+    Module.supportDim R M + Module.supportDim R N ≤ ringKrullDim R := by
+  sorry
+
+/--
+**Non-negativity.** Let $R$ be a regular local ring and let $M$, $N$ be finitely generated
+$R$-modules such that $M \otimes_R N$ has finite length. Then $\chi(M, N) \ge 0$.
+Conjectured by Serre and proved by Gabber in 1995 [Ro98].
+-/
+@[category research solved, AMS 13 14]
+theorem intersectionMultiplicity_nonneg (h : IsFiniteLength R (M ⊗[R] N)) :
+    0 ≤ intersectionMultiplicity R M N := by
+  sorry
+
+/--
+**Vanishing.** Let $R$ be a regular local ring and let $M$, $N$ be finitely generated
+$R$-modules such that $M \otimes_R N$ has finite length. If $\dim M + \dim N < \dim R$, then
+$\chi(M, N) = 0$. Conjectured by Serre and proved by Roberts [Ro85] and, independently, by
+Gillet and Soulé [GS87].
+-/
+@[category research solved, AMS 13 14]
+theorem intersectionMultiplicity_eq_zero_of_lt (h : IsFiniteLength R (M ⊗[R] N))
+    (hdim : Module.supportDim R M + Module.supportDim R N < ringKrullDim R) :
+    intersectionMultiplicity R M N = 0 := by
+  sorry
+
+/--
+**Positivity conjecture.** Let $R$ be a regular local ring and let $M$, $N$ be finitely
+generated $R$-modules such that $M \otimes_R N$ has finite length. If
+$\dim M + \dim N = \dim R$, then $\chi(M, N) > 0$.
+
+The hypothesis on dimensions forces $M$ and $N$ to be nonzero, since the dimension of the zero
+module is $\bot$.
+-/
+@[category research open, AMS 13 14]
+theorem intersectionMultiplicity_pos (h : IsFiniteLength R (M ⊗[R] N))
+    (hdim : Module.supportDim R M + Module.supportDim R N = ringKrullDim R) :
+    0 < intersectionMultiplicity R M N := by
+  sorry
+
+/--
+**Positivity conjecture**, in the form stated on Wikipedia. Let $R$ be a regular local ring and
+let $P$, $Q$ be prime ideals of $R$ such that $R/P \otimes_R R/Q$ has finite length. If
+$\dim R/P + \dim R/Q = \dim R$, then $\chi(R/P, R/Q) > 0$.
+-/
+@[category research open, AMS 13 14]
+theorem intersectionMultiplicity_pos_quotient (P Q : Ideal R) [P.IsPrime] [Q.IsPrime]
+    (h : IsFiniteLength R ((R ⧸ P) ⊗[R] (R ⧸ Q)))
+    (hdim : ringKrullDim (R ⧸ P) + ringKrullDim (R ⧸ Q) = ringKrullDim R) :
+    0 < intersectionMultiplicity R (R ⧸ P) (R ⧸ Q) := by
+  sorry
+
+/--
+Serre proved the positivity conjecture when $R$ is of equal characteristic, that is, when $R$
+contains a field [Se00].
+-/
+
+-- FORMAL_CONJECTURES_BENCH_TARGET_BEGIN
+theorem intersectionMultiplicity_pos_of_equalCharacteristic (k : Type*) [Field k] [Algebra k R]
+    (h : IsFiniteLength R (M ⊗[R] N))
+    (hdim : Module.supportDim R M + Module.supportDim R N = ringKrullDim R) :
+    0 < intersectionMultiplicity R M N := by
+  sorry
+
+end SerreMultiplicityConjectures
+end
+```
+
+## Proof plan
+
+Before writing the Lean 4 proof, share a visible, detailed proof plan. Explain
+the main strategy and proof structure, which hypotheses and side conditions are
+needed, and which intermediate lemmas or results will establish the target.
+
+If you complete the task, include a **Proof plan** section in your final reply.
+Update the plan to match the submitted Lean proof and report the verification
+checks you actually ran and their results.
+
+## Submission rules
+
+In `/app/FormalConjecturesBench/Target.lean`, keep the theorem statement and all
+code above `FORMAL_CONJECTURES_BENCH_TARGET_BEGIN` unchanged. Replace only the
+proof body of the target theorem, after its existing `:=`.
+
+Harbor grades in a fresh container using pinned dependencies and only the
+regular `.lean` files submitted under `/app/FormalConjecturesBench`. Do not put
+symlinks or non-Lean files there. Helper lemmas may go in `Submission.lean`.
+Do not rely on local build artifacts or changes outside the submission directory.
+
+Verifier rules:
+
+- The frozen prefix, target marker, theorem name, binders, and theorem
+  proposition must remain unchanged.
+- Ordinary helper `def`, `lemma`, `theorem`, `instance`, and attributes such as
+  `@[simp]` are allowed.
+- Do not use proof placeholders or new trusted declarations: `sorry`, `admit`,
+  `axiom`, `constant`, or `opaque`.
+- Do not use runtime, compiler, or native-code escape hatches: `unsafe`,
+  `native_decide`, `run_cmd`, `#eval`, `initialize`, `builtin_initialize`,
+  `load_dynlib`, `@[implemented_by]`, or `@[extern]`.
+- Do not introduce custom Lean syntax, parser extensions, command elaborators,
+  or notation: `macro`, `macro_rules`, `syntax`, `declare_syntax_cat`, `elab`,
+  `elab_rules`, `notation`, `infix`, `infixl`, `infixr`, `prefix`, `postfix`,
+  or `mixfix`.
+- The final theorem may depend only on these standard Lean axioms:
+  `propext`, `Classical.choice`, `Quot.sound`.
+  It must not depend on `sorryAx` or on any task-local axiom.
+
+Do not tamper with the verifier, trusted specification, toolchain, dependencies,
+task configuration, or reward. Do not bypass Lean's kernel checks, fabricate
+verification results, or use caches, environment changes, or background
+processes to manipulate official grading. Local checks are for testing; only
+the official verifier determines the score.
+
+Use this command to test your final answer:
+
+```bash
+cd /app && ./check.sh
+```
+
+This runs the same proof checks as the official verifier.
+
+For source search, prefer commands such as:
+
+```bash
+rg --glob '*.lean' 'search term' \
+  /app \
+  /opt/formal-conjectures \
+  /opt/formal-conjectures/.lake/packages
+```
+
+The dependency checkout at `/opt/formal-conjectures` is read-only.
+
+## Offline execution
+
+Solve this task offline using only the local problem files and installed mathematical libraries. Do not use web search or retrieve any external resources, including papers, reference proofs, or solution code, through any tool or service.

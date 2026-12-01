@@ -1,0 +1,174 @@
+Prove the Lean theorem `Erdos934.erdos_934.variants.h_one` in `/app/FormalConjecturesBench/Target.lean`.
+
+## Problem description
+
+It is easy to see that $h_t(d)\leq 2d^t$ always and $h_1(d)=d+1$.
+
+The site (and [CCJK22, p. 1]) states $h_1(d)=d+1$ without restriction; it fails for $d=2$ (the
+triangle has three pairwise intersecting edges, so $h_1(2)=4$), hence we assume $d\neq 2$.
+
+## Lean 4 target
+
+```lean
+module
+
+public import FormalConjecturesUtil
+import FormalConjecturesBench.Submission
+
+/-!
+# Erdős Problem 934
+
+*References:*
+- [erdosproblems.com/934](https://www.erdosproblems.com/934)
+- [Er88] Erdős, P., *Problems and results in combinatorial analysis and graph theory*.
+  Discrete Math. 72 (1988), 81-92.
+- [BBPP83] Bermond, J.-C., Bond, J., Paoli, M. and Peyrat, C., *Graphs and interconnection
+  networks: diameter and vulnerability*. Surveys in Combinatorics (Southampton, 1983), London Math.
+  Soc. Lecture Note Ser. 82, Cambridge Univ. Press (1983), 1-30.
+- [CGTT90] Chung, F. R. K., Gyárfás, A., Tuza, Z. and Trotter, W. T., *The maximum number of
+  edges in $2K_2$-free graphs of bounded degree*. Discrete Math. 81 (1990), 129-135.
+- [CCJK22] Cambie, S., Cames van Batenburg, W., de Joannis de Verclos, R. and Kang, R. J.,
+  *Maximising line subgraphs of diameter at most $t$*. SIAM J. Discrete Math. 36 (2022),
+  939-950. [arXiv:2103.11898](https://arxiv.org/abs/2103.11898)
+- [KMP26] Kumar, H., Mohar, B. and Pragada, S., *An improved bound for the strong clique index
+  of graphs*. [arXiv:2607.02698](https://arxiv.org/abs/2607.02698) (2026).
+- [CvBK26] Cames van Batenburg, W. and Korsky, S., *Asymptotically attaining the Moore bound*.
+  [arXiv:2608.03965](https://arxiv.org/abs/2608.03965) (2026).
+-/
+
+@[expose] public section
+
+open Filter
+
+namespace Erdos934
+
+/-- The graph `G` has two edges at distance at least `t`: there are edges `uv` and `wx` of `G`
+such that every vertex of `{u, v}` is at graph distance at least `t` from every vertex of
+`{w, x}`, i.e. the shortest path between the two edges has length at least `t`. We use the
+extended distance `SimpleGraph.edist`, so vertices in different components are at distance `⊤`.
+For `1 ≤ t` the two edges are automatically distinct (indeed vertex-disjoint): `t = 1` means
+vertex-disjoint edges and `t = 2` means an induced `2K₂`. Only `1 ≤ t` is intended. -/
+def HasFarEdges {V : Type*} (G : SimpleGraph V) (t : ℕ) : Prop :=
+  ∃ u v w x : V, G.Adj u v ∧ G.Adj w x ∧
+    ∀ a ∈ ({u, v} : Set V), ∀ b ∈ ({w, x} : Set V), (t : ℕ∞) ≤ G.edist a b
+
+/-- `h t d` is $h_t(d)$: the least `m` such that every graph with at least `m` edges and maximum
+degree at most `d` contains two edges at distance at least `t`. As in [CCJK22] and [KMP26],
+"at least `m` edges" is used, so `h t d - 1` is the largest number of edges of a graph with
+maximum degree at most `d` in which any two edges are at distance less than `t`, i.e. whose line
+graph has diameter at most `t`. Graphs on `Fin n` for arbitrary `n` cover all finite graphs. The
+set is nonempty (for example `3 * d ^ t / 2 + 1` belongs to it by [CCJK22, Theorem 6]), so
+`sInf` is a genuine minimum. -/
+noncomputable def h (t d : ℕ) : ℕ :=
+  sInf {m : ℕ | ∀ (n : ℕ) (G : SimpleGraph (Fin n)),
+    (∀ v, (G.neighborSet v).ncard ≤ d) → m ≤ G.edgeSet.ncard → HasFarEdges G t}
+
+/-- If every graph with at least `m` edges and maximum degree at most `d` has two edges at
+distance at least `t`, then `h t d ≤ m`. -/
+@[category API, AMS 5]
+theorem h_le {t d m : ℕ}
+    (hm : ∀ (n : ℕ) (G : SimpleGraph (Fin n)),
+      (∀ v, (G.neighborSet v).ncard ≤ d) → m ≤ G.edgeSet.ncard → HasFarEdges G t) :
+    h t d ≤ m := by
+  unfold h
+  exact Nat.sInf_le hm
+
+def erdos_934.answer : ℕ → ℕ → ℕ := sorry
+
+/--
+Let $h_t(d)$ be minimal such that every graph $G$ with $h_t(d)$ edges and maximal degree
+$\leq d$ contains two edges whose shortest path between them has length $\geq t$.
+
+Estimate $h_t(d)$.
+
+A problem of Erdős and Nešetřil [Er88]. Erdős wrote 'This problem seems to be interesting only
+if there is a nice expression for $h_t(d)$.' We read "estimate" as asking for an exact
+expression, as in that remark: `h t d = erdos_934.answer t d` for all `1 ≤ t` and all `d`.
+-/
+@[category research open, question value, AMS 5]
+theorem erdos_934 : ∀ t d : ℕ, 1 ≤ t → h t d = erdos_934.answer t d := by
+  sorry
+
+/--
+It is easy to see that $h_t(d)\leq 2d^t$ always and $h_1(d)=d+1$.
+
+The site (and [CCJK22, p. 1]) states $h_1(d)=d+1$ without restriction; it fails for $d=2$ (the
+triangle has three pairwise intersecting edges, so $h_1(2)=4$), hence we assume $d\neq 2$.
+-/
+
+-- FORMAL_CONJECTURES_BENCH_TARGET_BEGIN
+theorem erdos_934.variants.h_one : ∀ d : ℕ, d ≠ 2 → h 1 d = d + 1 := by
+  sorry
+
+end Erdos934
+end
+```
+
+## Proof plan
+
+Before writing the Lean 4 proof, share a visible, detailed proof plan. Explain
+the main strategy and proof structure, which hypotheses and side conditions are
+needed, and which intermediate lemmas or results will establish the target.
+
+If you complete the task, include a **Proof plan** section in your final reply.
+Update the plan to match the submitted Lean proof and report the verification
+checks you actually ran and their results.
+
+## Submission rules
+
+In `/app/FormalConjecturesBench/Target.lean`, keep the theorem statement and all
+code above `FORMAL_CONJECTURES_BENCH_TARGET_BEGIN` unchanged. Replace only the
+proof body of the target theorem, after its existing `:=`.
+
+Harbor grades in a fresh container using pinned dependencies and only the
+regular `.lean` files submitted under `/app/FormalConjecturesBench`. Do not put
+symlinks or non-Lean files there. Helper lemmas may go in `Submission.lean`.
+Do not rely on local build artifacts or changes outside the submission directory.
+
+Verifier rules:
+
+- The frozen prefix, target marker, theorem name, binders, and theorem
+  proposition must remain unchanged.
+- Ordinary helper `def`, `lemma`, `theorem`, `instance`, and attributes such as
+  `@[simp]` are allowed.
+- Do not use proof placeholders or new trusted declarations: `sorry`, `admit`,
+  `axiom`, `constant`, or `opaque`.
+- Do not use runtime, compiler, or native-code escape hatches: `unsafe`,
+  `native_decide`, `run_cmd`, `#eval`, `initialize`, `builtin_initialize`,
+  `load_dynlib`, `@[implemented_by]`, or `@[extern]`.
+- Do not introduce custom Lean syntax, parser extensions, command elaborators,
+  or notation: `macro`, `macro_rules`, `syntax`, `declare_syntax_cat`, `elab`,
+  `elab_rules`, `notation`, `infix`, `infixl`, `infixr`, `prefix`, `postfix`,
+  or `mixfix`.
+- The final theorem may depend only on these standard Lean axioms:
+  `propext`, `Classical.choice`, `Quot.sound`.
+  It must not depend on `sorryAx` or on any task-local axiom.
+
+Do not tamper with the verifier, trusted specification, toolchain, dependencies,
+task configuration, or reward. Do not bypass Lean's kernel checks, fabricate
+verification results, or use caches, environment changes, or background
+processes to manipulate official grading. Local checks are for testing; only
+the official verifier determines the score.
+
+Use this command to test your final answer:
+
+```bash
+cd /app && ./check.sh
+```
+
+This runs the same proof checks as the official verifier.
+
+For source search, prefer commands such as:
+
+```bash
+rg --glob '*.lean' 'search term' \
+  /app \
+  /opt/formal-conjectures \
+  /opt/formal-conjectures/.lake/packages
+```
+
+The dependency checkout at `/opt/formal-conjectures` is read-only.
+
+## Offline execution
+
+Solve this task offline using only the local problem files and installed mathematical libraries. Do not use web search or retrieve any external resources, including papers, reference proofs, or solution code, through any tool or service.

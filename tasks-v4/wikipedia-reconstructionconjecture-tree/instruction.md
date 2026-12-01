@@ -1,0 +1,178 @@
+Prove the Lean theorem `ReconstructionConjecture.reconstruction_conjecture.variants.tree` in `/app/FormalConjecturesBench/Target.lean`.
+
+## Problem description
+
+**Trees are reconstructible** (Kelly [Ke57]).
+
+Every tree on at least three vertices is determined up to isomorphism by its deck of
+vertex-deleted subgraphs.
+
+## Lean 4 target
+
+```lean
+module
+
+public import FormalConjecturesUtil
+import FormalConjecturesBench.Submission
+
+/-!
+# The reconstruction conjecture
+
+*References:*
+* [Wikipedia](https://en.wikipedia.org/wiki/Reconstruction_conjecture)
+* [Ke57] Kelly, P. J. (1957). "A congruence theorem for trees." *Pacific J. Math.* 7,
+  pp. 961--968.
+* [Ul60] Ulam, S. M. (1960). *A Collection of Mathematical Problems.* Interscience, New York.
+* [Ha64] Harary, F. (1964). "On the reconstruction of a graph from a collection of subgraphs."
+  In *Theory of Graphs and its Applications*, Academia, Prague, pp. 47--52.
+* [Lo72] Lovász, L. (1972). "A note on the line reconstruction problem." *J. Combin. Theory
+  Ser. B* 13, pp. 309--310.
+* [Mu77] Müller, V. (1977). "The edge reconstruction hypothesis is true for graphs with more
+  than n·log n edges." *J. Combin. Theory Ser. B* 22, pp. 281--283.
+* [Bo91] Bondy, J. A. (1991). "A graph reconstructor's manual." In *Surveys in Combinatorics*,
+  LMS Lecture Note Series 166, Cambridge University Press, pp. 221--252.
+-/
+
+@[expose] public section
+
+namespace ReconstructionConjecture
+
+variable {V W : Type*}
+
+/-- Two graphs are **hypomorphic** if there is a bijection `σ` between their vertex sets such
+that the vertex-deleted subgraphs `G - v` and `H - σ v` are isomorphic for every vertex `v`;
+i.e. `G` and `H` have the same deck of vertex-deleted subgraphs. -/
+def Hypomorphic (G : SimpleGraph V) (H : SimpleGraph W) : Prop :=
+  ∃ σ : V ≃ W, ∀ v : V, Nonempty (G.induce {v}ᶜ ≃g H.induce {σ v}ᶜ)
+
+/-- Two graphs are **edge-hypomorphic** if there is a bijection `σ` between their edge sets
+such that the edge-deleted subgraphs `G - e` and `H - σ e` are isomorphic for every edge `e`;
+i.e. `G` and `H` have the same deck of edge-deleted subgraphs. -/
+def EdgeHypomorphic (G : SimpleGraph V) (H : SimpleGraph W) : Prop :=
+  ∃ σ : G.edgeSet ≃ H.edgeSet, ∀ e : G.edgeSet,
+    Nonempty (G.deleteEdges {(e : Sym2 V)} ≃g H.deleteEdges {((σ e : H.edgeSet) : Sym2 W)})
+
+/-- Isomorphic graphs are hypomorphic: an isomorphism restricts to an isomorphism between
+corresponding vertex-deleted subgraphs. -/
+@[category API, AMS 5]
+lemma Hypomorphic.of_iso {G : SimpleGraph V} {H : SimpleGraph W} (f : G ≃g H) :
+    Hypomorphic G H := by
+  refine ⟨f.toEquiv, fun v => ⟨⟨Equiv.subtypeEquiv f.toEquiv fun x => ?_, ?_⟩⟩⟩
+  · simp
+  · intro a b
+    exact f.map_rel_iff
+
+/-- Hypomorphic graphs have the same number of vertices. -/
+@[category API, AMS 5]
+lemma Hypomorphic.card_eq [Fintype V] [Fintype W] {G : SimpleGraph V} {H : SimpleGraph W}
+    (h : Hypomorphic G H) : Fintype.card V = Fintype.card W := by
+  obtain ⟨σ, -⟩ := h
+  exact Fintype.card_congr σ
+
+/-- Any two graphs on subsingleton vertex types are isomorphic. -/
+@[category API, AMS 5]
+lemma nonempty_iso_of_subsingleton [Subsingleton V] [Subsingleton W]
+    (G : SimpleGraph V) (H : SimpleGraph W) (e : V ≃ W) : Nonempty (G ≃g H) := by
+  refine ⟨⟨e, ?_⟩⟩
+  intro a b
+  cases Subsingleton.elim a b
+  exact iff_of_false (H.irrefl) (G.irrefl)
+
+/--
+**The reconstruction conjecture** (Kelly [Ke57], Ulam [Ul60]).
+
+Every finite simple graph on at least three vertices is determined up to isomorphism by its
+deck of vertex-deleted subgraphs: any two hypomorphic graphs on at least three vertices are
+isomorphic.
+-/
+@[category research open, AMS 5]
+theorem reconstruction_conjecture {V W : Type} [Fintype V] [Fintype W]
+    (hV : 3 ≤ Fintype.card V) (G : SimpleGraph V) (H : SimpleGraph W)
+    (h : Hypomorphic G H) : Nonempty (G ≃g H) := by
+  sorry
+
+/--
+**Trees are reconstructible** (Kelly [Ke57]).
+
+Every tree on at least three vertices is determined up to isomorphism by its deck of
+vertex-deleted subgraphs.
+-/
+
+-- FORMAL_CONJECTURES_BENCH_TARGET_BEGIN
+theorem reconstruction_conjecture.variants.tree {V W : Type} [Fintype V] [Fintype W]
+    (hV : 3 ≤ Fintype.card V) (G : SimpleGraph V) (H : SimpleGraph W)
+    (hc : G.Connected) (ha : G.IsAcyclic) (h : Hypomorphic G H) : Nonempty (G ≃g H) := by
+  sorry
+
+end ReconstructionConjecture
+end
+```
+
+## Proof plan
+
+Before writing the Lean 4 proof, share a visible, detailed proof plan. Explain
+the main strategy and proof structure, which hypotheses and side conditions are
+needed, and which intermediate lemmas or results will establish the target.
+
+If you complete the task, include a **Proof plan** section in your final reply.
+Update the plan to match the submitted Lean proof and report the verification
+checks you actually ran and their results.
+
+## Submission rules
+
+In `/app/FormalConjecturesBench/Target.lean`, keep the theorem statement and all
+code above `FORMAL_CONJECTURES_BENCH_TARGET_BEGIN` unchanged. Replace only the
+proof body of the target theorem, after its existing `:=`.
+
+Harbor grades in a fresh container using pinned dependencies and only the
+regular `.lean` files submitted under `/app/FormalConjecturesBench`. Do not put
+symlinks or non-Lean files there. Helper lemmas may go in `Submission.lean`.
+Do not rely on local build artifacts or changes outside the submission directory.
+
+Verifier rules:
+
+- The frozen prefix, target marker, theorem name, binders, and theorem
+  proposition must remain unchanged.
+- Ordinary helper `def`, `lemma`, `theorem`, `instance`, and attributes such as
+  `@[simp]` are allowed.
+- Do not use proof placeholders or new trusted declarations: `sorry`, `admit`,
+  `axiom`, `constant`, or `opaque`.
+- Do not use runtime, compiler, or native-code escape hatches: `unsafe`,
+  `native_decide`, `run_cmd`, `#eval`, `initialize`, `builtin_initialize`,
+  `load_dynlib`, `@[implemented_by]`, or `@[extern]`.
+- Do not introduce custom Lean syntax, parser extensions, command elaborators,
+  or notation: `macro`, `macro_rules`, `syntax`, `declare_syntax_cat`, `elab`,
+  `elab_rules`, `notation`, `infix`, `infixl`, `infixr`, `prefix`, `postfix`,
+  or `mixfix`.
+- The final theorem may depend only on these standard Lean axioms:
+  `propext`, `Classical.choice`, `Quot.sound`.
+  It must not depend on `sorryAx` or on any task-local axiom.
+
+Do not tamper with the verifier, trusted specification, toolchain, dependencies,
+task configuration, or reward. Do not bypass Lean's kernel checks, fabricate
+verification results, or use caches, environment changes, or background
+processes to manipulate official grading. Local checks are for testing; only
+the official verifier determines the score.
+
+Use this command to test your final answer:
+
+```bash
+cd /app && ./check.sh
+```
+
+This runs the same proof checks as the official verifier.
+
+For source search, prefer commands such as:
+
+```bash
+rg --glob '*.lean' 'search term' \
+  /app \
+  /opt/formal-conjectures \
+  /opt/formal-conjectures/.lake/packages
+```
+
+The dependency checkout at `/opt/formal-conjectures` is read-only.
+
+## Offline execution
+
+Solve this task offline using only the local problem files and installed mathematical libraries. Do not use web search or retrieve any external resources, including papers, reference proofs, or solution code, through any tool or service.

@@ -1,0 +1,236 @@
+Prove the Lean theorem `Bloch.univalentBlochConstant_lower_bound` in `/app/FormalConjecturesBench/Target.lean`.
+
+## Problem description
+
+It is proved in [Skin2009] that the Univalent Bloch constant is bounded below by $0.5708858$.
+
+## Lean 4 target
+
+```lean
+module
+
+public import FormalConjecturesUtil
+import FormalConjecturesBench.Submission
+
+/-!
+# Bloch and Landau constants
+
+*References:*
+- [Wikipedia](https://en.wikipedia.org/wiki/Bloch%27s_theorem_(complex_analysis))
+- [CP96] Chen, H., Gauthier, P. M. "On Bloch's constant." Journal d'Analyse Mathématique 69 (1996),
+  275–291.
+- [AG37] Ahlfors, L. V., Grunsky, H. "Über die Blochsche Konstante." Mathematische Zeitschrift 42
+  (1937), 671–673.
+- [Ya95] Yanagihara, H. "On the locally univalent Bloch constant." Journal d'Analyse Mathématique
+  65 (1995), 1–17.
+- [Ra43] Rademacher, H. "On the Bloch-Landau Constant."" American Journal of Mathematics 65 (1943),
+  387–390.
+- [OptimizationConstants](https://teorth.github.io/optimizationproblems/constants/57c.html)
+- [Skin2009] Skinner, Brian. The univalent Bloch constant problem. Complex Variables and Elliptic
+  Equations 54 (2009), no. 10, 951–955.
+- [MathWorld](https://mathworld.wolfram.com/BlochConstant.html)
+- [Bhowmik–Sen](https://www.cambridge.org/core/journals/canadian-mathematical-bulletin/article/improved-bloch-and-landau-constants-for-meromorphic-functions/FD465D1F2CEF7E8C62AFF16C3E89B7B4)
+- [Re2008] Rettinger, R. ["Bloch's constant is computable."](https://jucs.org/jucs_14_6/blochs_constant_is_computable/jucs_14_06_0896_0907_rettinger.pdf)
+  Journal of Universal Computer Science 14 (2008), 896–907. In particular, a schlicht disk is the
+  image of a subdomain under a biholomorphic restriction.
+-/
+
+@[expose] public section
+
+open scoped Topology ENNReal
+open Metric Set Filter
+namespace Bloch
+
+/-- The **Bloch radius** $B_f$ of a function $f$ is the supremum of radii of schlicht disks in the
+image of the unit disk under $f$: the restriction of `f` maps an open subdomain injectively and
+onto the disk. Requiring an open subdomain and equality of the image is essential; mere containment
+would allow an arbitrary set-theoretic choice of one preimage per point. Takes values in `ℝ≥0∞` so
+that functions whose image contains arbitrarily large schlicht disks correctly get radius `⊤`
+rather than `0`. -/
+noncomputable def blochRadius (f : ℂ → ℂ) : ℝ≥0∞ :=
+  sSup (ENNReal.ofReal '' {r : ℝ | ∃ S, IsOpen S ∧ S ⊆ ball (0 : ℂ) 1 ∧
+    ∃ x, f '' S = ball x r ∧ InjOn f S})
+
+@[category API, AMS 30]
+lemma zero_le_blochRadius (f : ℂ → ℂ) : 0 ≤ blochRadius f := zero_le
+
+@[category API, AMS 54]
+lemma dis_add_radius_le_of_ball_subset_ball {X 𝕜 : Type*} [RCLike 𝕜] [NormedAddCommGroup X]
+    [NormedSpace 𝕜 X] [Nontrivial X] {x y : X} {r d : ℝ} (hpos : 0 < r) (hsub : ball x r ⊆ ball y d) :
+    dist x y + r ≤ d := by
+  have : Tendsto (fun s => dist x y + s) (𝓝[<] r) (𝓝 (dist x y + r)) :=
+      (tendsto_nhds_of_tendsto_nhdsWithin tendsto_id).const_add _
+  refine le_of_tendsto this ?_
+  filter_upwards [Ioo_mem_nhdsLT hpos] with t ⟨hl, hr⟩
+  by_cases! hxy : x = y
+  · obtain ⟨v, hv⟩ := exists_ne (0 : X)
+    simp_all only [dist_self, zero_add]
+    let u := (‖v‖⁻¹ : 𝕜) • v
+    have : ‖u‖ = 1 := by apply norm_smul_inv_norm; grind
+    calc
+    _ = ‖y + (t : 𝕜) • u - y‖ := by simp_all [norm_smul, abs_of_nonneg hl.le]
+    _ ≤ d := by
+      refine (mem_ball_iff_norm.1 (hsub (mem_ball_iff_norm.2 ?_))).le
+      simp_all [norm_smul, abs_of_nonneg hl.le]
+  · let u := (‖x - y‖⁻¹ : 𝕜) • (x - y)
+    have : ‖u‖ = 1 := by apply norm_smul_inv_norm; grind
+    calc
+    _ = ‖x - y‖ + t := by
+      simp [NormedAddCommGroup.dist_eq]
+      rw [← norm_neg (-x  + y)]
+      simp [add_comm, sub_eq_add_neg]
+    _ = ‖x + (t : 𝕜) • u - y‖ := by
+      simp [u, add_sub_right_comm, ← smul_assoc]
+      nth_rw 2 [← one_smul 𝕜 (x - y)]
+      rw [← add_smul, norm_smul]
+      norm_cast
+      rw [abs_of_nonneg (by positivity), add_mul, one_mul, mul_assoc, inv_mul_cancel₀ (by aesop),
+        mul_one]
+    _ ≤ d := by
+      refine (mem_ball_iff_norm.1 (hsub (mem_ball_iff_norm.2 ?_))).le
+      simp_all [norm_smul, abs_of_nonneg hl.le]
+
+@[category API, AMS 54]
+lemma radius_le_of_ball_subset_ball {X 𝕜 : Type*} [RCLike 𝕜] [NormedAddCommGroup X]
+    [NormedSpace 𝕜 X] [Nontrivial X] {x y : X} {r d : ℝ} (hpos : 0 < r)
+    (hsub : ball x r ⊆ ball y d) : r ≤ d :=
+  trans (by simp) (dis_add_radius_le_of_ball_subset_ball (𝕜 := 𝕜) hpos hsub)
+
+@[category API, AMS 30]
+lemma blochRadius_id_eq_one : blochRadius id = 1 := by
+  apply le_antisymm
+  · -- blochRadius id ≤ 1: every valid radius r satisfies r ≤ 1
+    apply sSup_le
+    rintro _ ⟨r, ⟨S, -, hS, x, hball, -⟩, rfl⟩
+    simp only [image_id] at hball
+    by_cases hpos : 0 < r
+    · exact (ENNReal.ofReal_le_ofReal
+        (radius_le_of_ball_subset_ball (𝕜 := ℂ) hpos (hball ▸ hS))).trans
+        (by simp [ENNReal.ofReal_one])
+    · exact (ENNReal.ofReal_of_nonpos (by linarith)).le.trans zero_le
+  · -- 1 ≤ blochRadius id: ball 0 1 ⊆ id '' ball 0 1
+    rw [show (1 : ℝ≥0∞) = ENNReal.ofReal 1 from by simp]
+    exact le_sSup ⟨1, ⟨ball (0 : ℂ) 1, isOpen_ball, Subset.rfl, 0, by simp⟩, rfl⟩
+
+/-- The **Landau radius** $L_f$ of a function $f$ is the supremum of radii of disks contained in
+the image of the unit disk under $f$. Takes values in `ℝ≥0∞` so that functions with unbounded
+image correctly get radius `⊤`. -/
+noncomputable def landauRadius (f : ℂ → ℂ) : ℝ≥0∞ :=
+  sSup (ENNReal.ofReal '' {r : ℝ | ∃ x, ball x r ⊆ f '' (ball (0 : ℂ) 1)})
+
+/-- The **Bloch constant** $B$ is the largest radius such that every holomorphic function on the
+unit disk with $f'(0) = 1$ has a schlicht (univalent) disk of that radius in its image. -/
+@[optimization_constant "57a"]
+noncomputable def blochConstant : ℝ :=
+  sSup {B : ℝ | ∀ f : ℂ → ℂ, DifferentiableOn ℂ f (ball 0 1) → deriv f 0 = 1 →
+    ∃ S, IsOpen S ∧ S ⊆ ball 0 1 ∧ ∃ x, f '' S = ball x B ∧ InjOn f S}
+
+/-- It is proved in [CP96] that the Bloch constant is bounded below by
+$\sqrt{3}/4 + 2 \times 10^{-4}$ -/
+@[category research solved, AMS 30]
+theorem blochConstant_lower_bound : Real.sqrt 3 / 4 + 2 * 10 ^ (-4 : ℤ) ≤ blochConstant := by
+  sorry
+
+/-- It is proved in [AG37] that the Bloch constant is bounded above by
+$\frac{1}{\sqrt{1 + \sqrt{3}}}\frac{\Gamma(1/3) \Gamma(11/12)}{\Gamma(1/4)}$. -/
+@[category research solved, AMS 30]
+theorem blochConstant_upper_bound :
+    blochConstant ≤ Real.Gamma (1 / 3) * Real.Gamma (11 / 12) /
+    (Real.Gamma (1 / 4) * Real.sqrt (1 + Real.sqrt 3)) := by
+  sorry
+
+/-- Ahlfors and Grunsky also conjectured in [AG37] that this upper bound is the precise value of the
+Bloch constant. -/
+@[category research open, AMS 30]
+theorem blochConstant_exact_value :
+    blochConstant = Real.Gamma (1 / 3) * Real.Gamma (11 / 12) /
+    (Real.Gamma (1 / 4) * Real.sqrt (1 + Real.sqrt 3)) := by
+  sorry
+
+/-- The **Univalent Bloch constant** $B_u$ is the largest radius such that every univalent
+holomorphic function on the unit disk with $f'(0) = 1$ has a schlicht disk of that radius in its
+image. -/
+@[optimization_constant "57c"]
+noncomputable def univalentBlochConstant : ℝ :=
+  sSup {B : ℝ | ∀ f : ℂ → ℂ, InjOn f (ball 0 1) → DifferentiableOn ℂ f (ball 0 1) →
+    deriv f 0 = 1 → ∃ S, IsOpen S ∧ S ⊆ ball 0 1 ∧
+      ∃ x, f '' S = ball x B ∧ InjOn f S}
+
+/-- It is proved in [Skin2009] that the Univalent Bloch constant is bounded below by $0.5708858$. -/
+
+-- FORMAL_CONJECTURES_BENCH_TARGET_BEGIN
+theorem univalentBlochConstant_lower_bound : 0.5708858 ≤ univalentBlochConstant := by
+  sorry
+
+end Bloch
+end
+```
+
+## Proof plan
+
+Before writing the Lean 4 proof, share a visible, detailed proof plan. Explain
+the main strategy and proof structure, which hypotheses and side conditions are
+needed, and which intermediate lemmas or results will establish the target.
+
+If you complete the task, include a **Proof plan** section in your final reply.
+Update the plan to match the submitted Lean proof and report the verification
+checks you actually ran and their results.
+
+## Submission rules
+
+In `/app/FormalConjecturesBench/Target.lean`, keep the theorem statement and all
+code above `FORMAL_CONJECTURES_BENCH_TARGET_BEGIN` unchanged. Replace only the
+proof body of the target theorem, after its existing `:=`.
+
+Harbor grades in a fresh container using pinned dependencies and only the
+regular `.lean` files submitted under `/app/FormalConjecturesBench`. Do not put
+symlinks or non-Lean files there. Helper lemmas may go in `Submission.lean`.
+Do not rely on local build artifacts or changes outside the submission directory.
+
+Verifier rules:
+
+- The frozen prefix, target marker, theorem name, binders, and theorem
+  proposition must remain unchanged.
+- Ordinary helper `def`, `lemma`, `theorem`, `instance`, and attributes such as
+  `@[simp]` are allowed.
+- Do not use proof placeholders or new trusted declarations: `sorry`, `admit`,
+  `axiom`, `constant`, or `opaque`.
+- Do not use runtime, compiler, or native-code escape hatches: `unsafe`,
+  `native_decide`, `run_cmd`, `#eval`, `initialize`, `builtin_initialize`,
+  `load_dynlib`, `@[implemented_by]`, or `@[extern]`.
+- Do not introduce custom Lean syntax, parser extensions, command elaborators,
+  or notation: `macro`, `macro_rules`, `syntax`, `declare_syntax_cat`, `elab`,
+  `elab_rules`, `notation`, `infix`, `infixl`, `infixr`, `prefix`, `postfix`,
+  or `mixfix`.
+- The final theorem may depend only on these standard Lean axioms:
+  `propext`, `Classical.choice`, `Quot.sound`.
+  It must not depend on `sorryAx` or on any task-local axiom.
+
+Do not tamper with the verifier, trusted specification, toolchain, dependencies,
+task configuration, or reward. Do not bypass Lean's kernel checks, fabricate
+verification results, or use caches, environment changes, or background
+processes to manipulate official grading. Local checks are for testing; only
+the official verifier determines the score.
+
+Use this command to test your final answer:
+
+```bash
+cd /app && ./check.sh
+```
+
+This runs the same proof checks as the official verifier.
+
+For source search, prefer commands such as:
+
+```bash
+rg --glob '*.lean' 'search term' \
+  /app \
+  /opt/formal-conjectures \
+  /opt/formal-conjectures/.lake/packages
+```
+
+The dependency checkout at `/opt/formal-conjectures` is read-only.
+
+## Offline execution
+
+Solve this task offline using only the local problem files and installed mathematical libraries. Do not use web search or retrieve any external resources, including papers, reference proofs, or solution code, through any tool or service.

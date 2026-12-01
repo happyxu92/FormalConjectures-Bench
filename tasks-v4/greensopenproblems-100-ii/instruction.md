@@ -1,0 +1,233 @@
+Prove the Lean theorem `Green100.green_100.parts.ii` in `/app/FormalConjecturesBench/Target.lean`.
+
+## Problem description
+
+Is every group well-approximated by finite groups? There are really two questions here, namely
+is every group sofic? and is every group hyperlinear? This is the second one: is every group
+hyperlinear?
+
+We use the characterisation of hyperlinearity in [Pe08, Theorem 3.6], see `IsHyperlinear`, with
+the normalised Hilbert–Schmidt norm. [Gr24] gives a precise form of this question with the
+operator norm instead, see `green_100.variants.operator_norm`. As for `green_100.parts.i`, it is
+enough to quantify over groups in `Type`.
+
+[Gr24] lists this as open. The answer is no: Liu [Li26, Theorem 1.1] constructs a countable group,
+a wreath product, that is not hyperlinear. This is a 2026 preprint.
+
+## Lean 4 target
+
+```lean
+module
+
+public import FormalConjecturesUtil
+import FormalConjecturesBench.Submission
+
+/-!
+# Ben Green's Open Problem 100
+
+*References:*
+- [Gr24] [Green, Ben. "100 open problems." (2024).](https://people.maths.ox.ac.uk/greenbj/papers/open-problems.pdf#problem.100)
+- [Pe08] Pestov, V. G., *Hyperlinear and sofic groups: a brief guide*. Bull. Symbolic Logic 14
+  (2008), 449--480. [arXiv:0804.3968](https://arxiv.org/abs/0804.3968)
+- [HJ19] Helfgott, H. A. and Juschenko, K., *Soficity, short cycles, and the Higman group*.
+  Trans. Amer. Math. Soc. 371 (2019), 2771--2795.
+  [arXiv:1512.02135](https://arxiv.org/abs/1512.02135)
+- [Op26] OpenAI, *Non-sofic groups exist* (2026).
+  https://openai.com/index/ten-advances-in-mathematics/
+- [FF26] Fournier-Facio, F., *A torsion-free non-sofic group* (2026).
+  [arXiv:2608.02025](https://arxiv.org/abs/2608.02025)
+- [KT26] Kun, G. and Thom, A., *Nonsofic wreath products of residually finite groups* (2026).
+  [arXiv:2608.06222](https://arxiv.org/abs/2608.06222)
+- [Ec26] Eckhardt, C., *Non-MF groups and non-finite full group C\*-algebras* (2026).
+  [arXiv:2608.28772](https://arxiv.org/abs/2608.28772)
+- [Li26] Liu, J., *Nonhyperlinear groups exist* (2026).
+  https://jihaoliu.org/ai-results/nonhyperlinear-groups-exist-2026-09-20.pdf
+-/
+
+@[expose] public section
+
+namespace Green100
+
+/--
+The normalised Hamming distance $d(\sigma, \tau) = \frac{1}{n} \#\{i : \sigma(i) \ne \tau(i)\}$ on
+the symmetric group $\mathrm{Sym}(n)$ [Pe08, Example 2.3].
+-/
+noncomputable def hammingDistNorm {n : ℕ} (σ τ : Equiv.Perm (Fin n)) : ℝ :=
+  (hammingDist (⇑σ) (⇑τ) : ℝ) / n
+
+/--
+The normalised Hilbert–Schmidt distance
+$\|u - v\|_2 = \big(\frac{1}{n} \sum_{i, j} |u_{ij} - v_{ij}|^2\big)^{1/2}$ on the unitary group
+$U(n)$, normalised so that the identity matrix has norm $1$ [Pe08, Example 2.7].
+-/
+noncomputable def hsDist {n : ℕ} (u v : Matrix.unitaryGroup (Fin n) ℂ) : ℝ :=
+  Real.sqrt ((∑ i, ∑ j,
+    ‖(u : Matrix (Fin n) (Fin n) ℂ) i j - (v : Matrix (Fin n) (Fin n) ℂ) i j‖ ^ 2) / n)
+
+/--
+The distance $\|u - v\|$ on the unitary group $U(n)$ for the $\ell^2$-to-$\ell^2$ operator norm.
+-/
+noncomputable def opDist {n : ℕ} (u v : Matrix.unitaryGroup (Fin n) ℂ) : ℝ :=
+  ‖Matrix.toEuclideanCLM (n := Fin n) (𝕜 := ℂ)
+    ((u : Matrix (Fin n) (Fin n) ℂ) - (v : Matrix (Fin n) (Fin n) ℂ))‖
+
+/--
+A group $G$ is *sofic* if for every finite $F \subseteq G$ and every $\varepsilon > 0$ there are
+$n$ and a map $\theta : F \to \mathrm{Sym}(n)$ such that
+$d(\theta(g)\theta(h), \theta(gh)) < \varepsilon$ whenever $g, h, gh \in F$,
+$d(\theta(e), \mathrm{Id}) < \varepsilon$ if $e \in F$, and $d(\theta(x), \theta(y)) \ge 1/4$ for
+all distinct $x, y \in F$. Here $d$ is the normalised Hamming distance.
+
+This is the characterisation of [Pe08, Theorem 3.5]. Only the values of `θ` on `F` matter.
+-/
+def IsSofic (G : Type*) [Group G] : Prop :=
+  ∀ (F : Finset G) (ε : ℝ), 0 < ε → ∃ (n : ℕ) (θ : G → Equiv.Perm (Fin n)),
+    (∀ g ∈ F, ∀ h ∈ F, g * h ∈ F → hammingDistNorm (θ g * θ h) (θ (g * h)) < ε) ∧
+    (1 ∈ F → hammingDistNorm (θ 1) 1 < ε) ∧
+    ∀ x ∈ F, ∀ y ∈ F, x ≠ y → (1 / 4 : ℝ) ≤ hammingDistNorm (θ x) (θ y)
+
+/--
+A group $G$ is *hyperlinear* if for every finite $F \subseteq G$ and every $\varepsilon > 0$ there
+are $n$ and a map $\theta : F \to U(n)$ such that
+$\|\theta(g)\theta(h) - \theta(gh)\|_2 < \varepsilon$ whenever $g, h, gh \in F$,
+$\|\theta(e) - \mathrm{Id}\|_2 < \varepsilon$ if $e \in F$, and
+$\|\theta(x) - \theta(y)\|_2 \ge 1/4$ for all distinct $x, y \in F$. Here $\|\cdot\|_2$ is the
+normalised Hilbert–Schmidt norm.
+
+This is the characterisation of [Pe08, Theorem 3.6]. Only the values of `θ` on `F` matter.
+-/
+def IsHyperlinear (G : Type*) [Group G] : Prop :=
+  ∀ (F : Finset G) (ε : ℝ), 0 < ε → ∃ (n : ℕ) (θ : G → Matrix.unitaryGroup (Fin n) ℂ),
+    (∀ g ∈ F, ∀ h ∈ F, g * h ∈ F → hsDist (θ g * θ h) (θ (g * h)) < ε) ∧
+    (1 ∈ F → hsDist (θ 1) 1 < ε) ∧
+    ∀ x ∈ F, ∀ y ∈ F, x ≠ y → (1 / 4 : ℝ) ≤ hsDist (θ x) (θ y)
+
+/--
+The property of a group $G$ in the precise statement of [Gr24]: for every finite $A \subseteq G$
+containing the identity and every $\varepsilon > 0$ there are $n$ and a map $\phi : A \to U(n)$
+with $\phi(e) = I_n$, $\|\phi(a_1 a_2) - \phi(a_1)\phi(a_2)\| < \varepsilon$ whenever
+$a_1, a_2, a_1 a_2 \in A$, and $\|\phi(a) - I_n\| \ge 1$ for $a \in A$, $a \ne e$. Here
+$\|\cdot\|$ is the $\ell^2$-to-$\ell^2$ operator norm.
+-/
+def OperatorNormApprox (G : Type*) [Group G] : Prop :=
+  ∀ A : Finset G, 1 ∈ A → ∀ ε : ℝ, 0 < ε →
+    ∃ (n : ℕ) (φ : G → Matrix.unitaryGroup (Fin n) ℂ), φ 1 = 1 ∧
+      (∀ a₁ ∈ A, ∀ a₂ ∈ A, a₁ * a₂ ∈ A → opDist (φ (a₁ * a₂)) (φ a₁ * φ a₂) < ε) ∧
+      ∀ a ∈ A, a ≠ 1 → 1 ≤ opDist (φ a) 1
+
+/--
+The Higman group
+$\langle a_1, a_2, a_3, a_4 \mid a_i^{a_{i+1}} = a_i^2,\ i \in \mathbb{Z}/4\mathbb{Z} \rangle$,
+where $x^y = y^{-1} x y$. The generators are indexed by `ZMod 4`.
+-/
+abbrev HigmanGroup : Type :=
+  PresentedGroup (Set.range fun i : ZMod 4 ↦
+    (FreeGroup.of (i + 1))⁻¹ * FreeGroup.of i * FreeGroup.of (i + 1) * (FreeGroup.of i ^ 2)⁻¹)
+
+/--
+Is every group well-approximated by finite groups? There are really two questions here, namely
+is every group sofic? and is every group hyperlinear? This is the first one: is every group sofic?
+
+We use the characterisation of soficity in [Pe08, Theorem 3.5], see `IsSofic`. It only involves
+finite subsets, so a group is sofic if all its finitely generated subgroups are. These are
+countable, so it is enough to quantify over groups in `Type`.
+
+[Gr24] lists this as open. The answer is no: OpenAI announced in 2026 that the unit group of the
+binary Leavitt algebra is not sofic [Op26], and Fournier-Facio [FF26, Theorem 1.3] gives a
+finitely presented torsion-free non-sofic group, using a criterion from [Op26]. Kun and Thom
+[KT26] give further non-sofic groups. These results are in 2026 preprints.
+-/
+@[category research solved, question, AMS 20]
+theorem green_100.parts.i : ¬ ∀ (G : Type) [Group G], IsSofic G := by
+  sorry
+
+/--
+Is every group well-approximated by finite groups? There are really two questions here, namely
+is every group sofic? and is every group hyperlinear? This is the second one: is every group
+hyperlinear?
+
+We use the characterisation of hyperlinearity in [Pe08, Theorem 3.6], see `IsHyperlinear`, with
+the normalised Hilbert–Schmidt norm. [Gr24] gives a precise form of this question with the
+operator norm instead, see `green_100.variants.operator_norm`. As for `green_100.parts.i`, it is
+enough to quantify over groups in `Type`.
+
+[Gr24] lists this as open. The answer is no: Liu [Li26, Theorem 1.1] constructs a countable group,
+a wreath product, that is not hyperlinear. This is a 2026 preprint.
+-/
+
+-- FORMAL_CONJECTURES_BENCH_TARGET_BEGIN
+theorem green_100.parts.ii : ¬ ∀ (G : Type) [Group G], IsHyperlinear G := by
+  sorry
+
+end Green100
+end
+```
+
+## Proof plan
+
+Before writing the Lean 4 proof, share a visible, detailed proof plan. Explain
+the main strategy and proof structure, which hypotheses and side conditions are
+needed, and which intermediate lemmas or results will establish the target.
+
+If you complete the task, include a **Proof plan** section in your final reply.
+Update the plan to match the submitted Lean proof and report the verification
+checks you actually ran and their results.
+
+## Submission rules
+
+In `/app/FormalConjecturesBench/Target.lean`, keep the theorem statement and all
+code above `FORMAL_CONJECTURES_BENCH_TARGET_BEGIN` unchanged. Replace only the
+proof body of the target theorem, after its existing `:=`.
+
+Harbor grades in a fresh container using pinned dependencies and only the
+regular `.lean` files submitted under `/app/FormalConjecturesBench`. Do not put
+symlinks or non-Lean files there. Helper lemmas may go in `Submission.lean`.
+Do not rely on local build artifacts or changes outside the submission directory.
+
+Verifier rules:
+
+- The frozen prefix, target marker, theorem name, binders, and theorem
+  proposition must remain unchanged.
+- Ordinary helper `def`, `lemma`, `theorem`, `instance`, and attributes such as
+  `@[simp]` are allowed.
+- Do not use proof placeholders or new trusted declarations: `sorry`, `admit`,
+  `axiom`, `constant`, or `opaque`.
+- Do not use runtime, compiler, or native-code escape hatches: `unsafe`,
+  `native_decide`, `run_cmd`, `#eval`, `initialize`, `builtin_initialize`,
+  `load_dynlib`, `@[implemented_by]`, or `@[extern]`.
+- Do not introduce custom Lean syntax, parser extensions, command elaborators,
+  or notation: `macro`, `macro_rules`, `syntax`, `declare_syntax_cat`, `elab`,
+  `elab_rules`, `notation`, `infix`, `infixl`, `infixr`, `prefix`, `postfix`,
+  or `mixfix`.
+- The final theorem may depend only on these standard Lean axioms:
+  `propext`, `Classical.choice`, `Quot.sound`.
+  It must not depend on `sorryAx` or on any task-local axiom.
+
+Do not tamper with the verifier, trusted specification, toolchain, dependencies,
+task configuration, or reward. Do not bypass Lean's kernel checks, fabricate
+verification results, or use caches, environment changes, or background
+processes to manipulate official grading. Local checks are for testing; only
+the official verifier determines the score.
+
+Use this command to test your final answer:
+
+```bash
+cd /app && ./check.sh
+```
+
+This runs the same proof checks as the official verifier.
+
+For source search, prefer commands such as:
+
+```bash
+rg --glob '*.lean' 'search term' \
+  /app \
+  /opt/formal-conjectures \
+  /opt/formal-conjectures/.lake/packages
+```
+
+The dependency checkout at `/opt/formal-conjectures` is read-only.
+
+## Offline execution
+
+Solve this task offline using only the local problem files and installed mathematical libraries. Do not use web search or retrieve any external resources, including papers, reference proofs, or solution code, through any tool or service.

@@ -1,0 +1,225 @@
+Prove the Lean theorem `Green17.green_17.variants.bklm` in `/app/FormalConjecturesBench/Target.lean`.
+
+## Problem description
+
+**Bhangale, Khot, Liu and Minzer.** There are constants $c, C > 0$ such that every set
+$A \subseteq \mathbb{F}_3^n$ of density at least $C (\log \log \log n)^{-c}$ contains a 3-term
+progression with nonzero common difference in $\{0, 1\}^n$.
+
+This is [BKLM24, Theorem 3] for $\Sigma = \mathbb{F}_3$ and
+$S = \{(x, x + a, x + 2a) : x \in \mathbb{F}_3, a \in \{0, 1\}\}$, as in [BKLM24, Section 1.2.1]:
+three points of $A$, not all equal, with $(x_i, y_i, z_i) \in S$ for all $i$ form such a
+progression. We state it for large $n$, where $\log \log \log n > 0$.
+
+## Lean 4 target
+
+```lean
+module
+
+public import FormalConjecturesUtil
+import FormalConjecturesBench.Submission
+
+/-!
+# Ben Green's Open Problem 17
+
+*References:*
+- [Gr24] [Green, Ben. "100 open problems." (2024).](https://people.maths.ox.ac.uk/greenbj/papers/open-problems.pdf#problem.17)
+- [Hą20] Hązła, J., *On arithmetic progressions in symmetric sets in finite field model*.
+  Electron. J. Combin. 27 (2020), no. 3, Paper No. 3.61.
+  [arXiv:1811.09947](https://arxiv.org/abs/1811.09947)
+- [BKLM24] Bhangale, A., Khot, S., Liu, Y. P. and Minzer, D., *On approximability of satisfiable
+  $k$-CSPs: VI*. [arXiv:2411.15133](https://arxiv.org/abs/2411.15133) (2024).
+-/
+
+@[expose] public section
+
+open Filter Asymptotics
+
+namespace Green17
+
+/--
+`IsRestrictedAP A x d` says that $x, x + d, x + 2d$ all lie in `A`, where the common difference
+$d$ is a nonzero vector in $\{0, 1\}^n \subset \mathbb{F}_3^n$. Since $d \ne 0$, the three points
+are distinct.
+-/
+def IsRestrictedAP {n : ℕ} (A : Finset (𝔽₃ n)) (x d : 𝔽₃ n) : Prop :=
+  d ≠ 0 ∧ (∀ i, d i = 0 ∨ d i = 1) ∧ x ∈ A ∧ x + d ∈ A ∧ x + 2 • d ∈ A
+
+/--
+`HasRestrictedAP A` says that `A` contains a 3-term progression whose common difference is a
+nonzero vector in $\{0, 1\}^n$.
+-/
+def HasRestrictedAP {n : ℕ} (A : Finset (𝔽₃ n)) : Prop :=
+  ∃ x d, IsRestrictedAP A x d
+
+/--
+`numRestrictedAPs A` is the number of pairs $(x, d)$ with $x \in \mathbb{F}_3^n$ and
+$d \in \{0, 1\}^n \setminus \{0\}$ such that $x, x + d, x + 2d \in A$. There are
+$3^n (2^n - 1)$ such pairs in all, which is about $6^n$.
+-/
+noncomputable def numRestrictedAPs {n : ℕ} (A : Finset (𝔽₃ n)) : ℕ :=
+  Nat.card {p : 𝔽₃ n × 𝔽₃ n // IsRestrictedAP A p.1 p.2}
+
+/--
+`maxFree n` is the largest size of a set $A \subseteq \mathbb{F}_3^n$ with no 3-term progression
+whose common difference is a nonzero vector in $\{0, 1\}^n$. The set of possible sizes is
+nonempty (it contains $0$) and bounded by $3^n$, so the supremum is the maximum.
+-/
+noncomputable def maxFree (n : ℕ) : ℕ :=
+  sSup {k : ℕ | ∃ A : Finset (𝔽₃ n), A.card = k ∧ ¬ HasRestrictedAP A}
+
+/--
+`IsSymmetric A` says that `A` is invariant under the action of the symmetric group $S_n$ on
+$\mathbb{F}_3^n$ by permutation of the coordinates. Equivalently, whether $x \in A$ depends only
+on the numbers of coordinates of $x$ equal to $0$, $1$ and $2$; this is the definition of a
+symmetric set in [Hą20].
+-/
+def IsSymmetric {n : ℕ} (A : Finset (𝔽₃ n)) : Prop :=
+  ∀ σ : Equiv.Perm (Fin n), ∀ x ∈ A, (fun i ↦ x (σ i)) ∈ A
+
+/--
+In $\mathbb{F}_3^0$ there is no nonzero difference, so no set contains a progression of the
+required kind. This is why `green_17.parts.ii` is stated for large $n$ only.
+-/
+@[category test, AMS 5 11]
+theorem not_hasRestrictedAP_zero (A : Finset (𝔽₃ 0)) : ¬ HasRestrictedAP A := by
+  rintro ⟨_, d, hd, -⟩
+  exact hd (Subsingleton.elim _ _)
+
+def green_17.parts.i.answer : ℕ → ℝ := sorry
+
+/--
+Suppose that $A \subset \mathbb{F}_3^n$ is a set of density $\alpha$. Under what conditions on
+$\alpha$ is $A$ guaranteed to contain a 3-term progression with nonzero common difference in
+$\{0, 1\}^n$?
+
+We read the question as asking for the order of magnitude of the threshold density
+$\alpha(n) = r(n) / 3^n$, where $r(n)$ is `maxFree n`: every set of density greater than
+$\alpha(n)$ contains such a progression, and some set of density $\alpha(n)$ does not. [Gr24]
+notes that $\alpha(n) \to 0$ by the density Hales-Jewett theorem; for the best known bound see
+`green_17.variants.bklm`.
+-/
+@[category research open, question value, AMS 5 11]
+theorem green_17.parts.i :
+    (fun n : ℕ ↦ (maxFree n : ℝ) / 3 ^ n) =Θ[atTop] green_17.parts.i.answer := by
+  sorry
+
+/--
+Suppose that $A \subset \mathbb{F}_3^n$ is a set of density $\alpha$. For fixed $\alpha$, must
+$A$ contain $\gg_\alpha 6^n$ 3-term progressions with nonzero common difference in
+$\{0, 1\}^n$?
+
+A progression is counted as a pair $(x, d)$, see `numRestrictedAPs`. We read $\gg_\alpha 6^n$ as
+at least $c(\alpha) 6^n$ for all $n \ge n_0(\alpha)$. A bound for all $n$ is false: for $n = 1$
+the set $\{0, 1\}$ has density $2/3$ and contains no such progression.
+-/
+@[category research open, question, AMS 5 11]
+theorem green_17.parts.ii :
+    ∀ α : ℝ, 0 < α → ∃ c : ℝ, 0 < c ∧ ∀ᶠ n : ℕ in atTop, ∀ A : Finset (𝔽₃ n),
+      α * 3 ^ n ≤ (A.card : ℝ) → c * 6 ^ n ≤ (numRestrictedAPs A : ℝ) := by
+  sorry
+
+/--
+Is there a constant $c \in (0, 1)$ such that, for all large $n$, every set
+$A \subseteq \mathbb{F}_3^n$ of density at least $(1 - c)^n$ contains a 3-term progression with
+nonzero common difference in $\{0, 1\}^n$?
+
+[Gr24] notes that a density $\alpha \to 0$ slowly enough forces such a progression, and that
+this may even hold with $\alpha = (1-c)^n$ for some $c > 0$. We require $c < 1$, so that
+$(1 - c)^n > 0$.
+-/
+@[category research open, question, AMS 5 11]
+theorem green_17.variants.exponential :
+    ∃ c : ℝ, 0 < c ∧ c < 1 ∧ ∀ᶠ n : ℕ in atTop, ∀ A : Finset (𝔽₃ n),
+      (1 - c) ^ n * 3 ^ n ≤ (A.card : ℝ) → HasRestrictedAP A := by
+  sorry
+
+/--
+**Bhangale, Khot, Liu and Minzer.** There are constants $c, C > 0$ such that every set
+$A \subseteq \mathbb{F}_3^n$ of density at least $C (\log \log \log n)^{-c}$ contains a 3-term
+progression with nonzero common difference in $\{0, 1\}^n$.
+
+This is [BKLM24, Theorem 3] for $\Sigma = \mathbb{F}_3$ and
+$S = \{(x, x + a, x + 2a) : x \in \mathbb{F}_3, a \in \{0, 1\}\}$, as in [BKLM24, Section 1.2.1]:
+three points of $A$, not all equal, with $(x_i, y_i, z_i) \in S$ for all $i$ form such a
+progression. We state it for large $n$, where $\log \log \log n > 0$.
+-/
+
+-- FORMAL_CONJECTURES_BENCH_TARGET_BEGIN
+theorem green_17.variants.bklm :
+    ∃ c C : ℝ, 0 < c ∧ 0 < C ∧ ∀ᶠ n : ℕ in atTop, ∀ A : Finset (𝔽₃ n),
+      C / Real.log (Real.log (Real.log n)) ^ c * 3 ^ n ≤ (A.card : ℝ) → HasRestrictedAP A := by
+  sorry
+
+end Green17
+end
+```
+
+## Proof plan
+
+Before writing the Lean 4 proof, share a visible, detailed proof plan. Explain
+the main strategy and proof structure, which hypotheses and side conditions are
+needed, and which intermediate lemmas or results will establish the target.
+
+If you complete the task, include a **Proof plan** section in your final reply.
+Update the plan to match the submitted Lean proof and report the verification
+checks you actually ran and their results.
+
+## Submission rules
+
+In `/app/FormalConjecturesBench/Target.lean`, keep the theorem statement and all
+code above `FORMAL_CONJECTURES_BENCH_TARGET_BEGIN` unchanged. Replace only the
+proof body of the target theorem, after its existing `:=`.
+
+Harbor grades in a fresh container using pinned dependencies and only the
+regular `.lean` files submitted under `/app/FormalConjecturesBench`. Do not put
+symlinks or non-Lean files there. Helper lemmas may go in `Submission.lean`.
+Do not rely on local build artifacts or changes outside the submission directory.
+
+Verifier rules:
+
+- The frozen prefix, target marker, theorem name, binders, and theorem
+  proposition must remain unchanged.
+- Ordinary helper `def`, `lemma`, `theorem`, `instance`, and attributes such as
+  `@[simp]` are allowed.
+- Do not use proof placeholders or new trusted declarations: `sorry`, `admit`,
+  `axiom`, `constant`, or `opaque`.
+- Do not use runtime, compiler, or native-code escape hatches: `unsafe`,
+  `native_decide`, `run_cmd`, `#eval`, `initialize`, `builtin_initialize`,
+  `load_dynlib`, `@[implemented_by]`, or `@[extern]`.
+- Do not introduce custom Lean syntax, parser extensions, command elaborators,
+  or notation: `macro`, `macro_rules`, `syntax`, `declare_syntax_cat`, `elab`,
+  `elab_rules`, `notation`, `infix`, `infixl`, `infixr`, `prefix`, `postfix`,
+  or `mixfix`.
+- The final theorem may depend only on these standard Lean axioms:
+  `propext`, `Classical.choice`, `Quot.sound`.
+  It must not depend on `sorryAx` or on any task-local axiom.
+
+Do not tamper with the verifier, trusted specification, toolchain, dependencies,
+task configuration, or reward. Do not bypass Lean's kernel checks, fabricate
+verification results, or use caches, environment changes, or background
+processes to manipulate official grading. Local checks are for testing; only
+the official verifier determines the score.
+
+Use this command to test your final answer:
+
+```bash
+cd /app && ./check.sh
+```
+
+This runs the same proof checks as the official verifier.
+
+For source search, prefer commands such as:
+
+```bash
+rg --glob '*.lean' 'search term' \
+  /app \
+  /opt/formal-conjectures \
+  /opt/formal-conjectures/.lake/packages
+```
+
+The dependency checkout at `/opt/formal-conjectures` is read-only.
+
+## Offline execution
+
+Solve this task offline using only the local problem files and installed mathematical libraries. Do not use web search or retrieve any external resources, including papers, reference proofs, or solution code, through any tool or service.

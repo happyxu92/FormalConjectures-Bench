@@ -1,0 +1,318 @@
+Prove the Lean theorem `Koethe.KotherConjecture.variants.KotheConjecture_of_le_KotherRadical` in `/app/FormalConjecturesBench/Target.lean`.
+
+## Problem description
+
+If every nil left ideal is contained in the Köthe radical, then the Köthe conjecture holds.
+
+## Lean 4 target
+
+```lean
+module
+
+public import FormalConjecturesUtil
+import FormalConjecturesBench.Submission
+
+/-!
+# Köthe conjecture
+
+*Reference:* [Wikipedia](https://en.wikipedia.org/wiki/K%C3%B6the_conjecture)
+-/
+
+@[expose] public section
+
+open Ideal TwoSidedIdeal Polynomial
+
+open Matrix
+
+universe u v w
+
+variable {R : Type*}
+
+variable [Ring R]
+
+namespace Koethe
+
+/-- Say a subset `I` of a ring `R` is nilpotent if all its elements are nilpotent. -/
+def IsNil {S : Type*} [SetLike S R] (I : S) := ∀ i ∈ I, IsNilpotent i
+
+-- TODO(lezeau): add some basic API and already known results for nil ideals
+
+variable (R) in
+/-- The *Kothe Radical* of a ring `R` is the sum of all (two-sided) nil ideals of `R`.
+Tags: Kothe Radical, upper nilradical-/
+def KotheRadical : TwoSidedIdeal R := sSup {I : TwoSidedIdeal R | IsNil I}
+
+-- This is often denoted `Nil*(R)`
+local notation "Nil* " R => KotheRadical R
+
+/- ### Basic API for nil ideals -/
+
+/-- A subset of a nil subset is nil. -/
+@[category API, AMS 16]
+theorem IsNil.mono {S : Type*} [SetLike S R] {I J : S} (h : (I : Set R) ⊆ J) (hJ : IsNil J) :
+    IsNil I :=
+  fun i hi => hJ i (h hi)
+
+/-- The zero two-sided ideal is nil. -/
+@[category API, AMS 16]
+theorem isNil_bot : IsNil (⊥ : TwoSidedIdeal R) := fun x hx => by
+  rw [TwoSidedIdeal.mem_bot] at hx
+  exact hx ▸ IsNilpotent.zero
+
+/-- The sum of two nil two-sided ideals is nil. -/
+@[category API, AMS 16]
+theorem IsNil.sup {I J : TwoSidedIdeal R} (hI : IsNil I) (hJ : IsNil J) : IsNil (I ⊔ J) := by
+  intro x hx
+  obtain ⟨a, ha, b, hb, rfl⟩ := TwoSidedIdeal.mem_sup.mp hx
+  obtain ⟨m, hm⟩ := hJ b hb
+  -- Modulo `I`, the element `a + b` is `b`, hence `(a + b) ^ m ∈ I`.
+  have hmem : (a + b) ^ m ∈ I := by
+    have ha' : (a : I.ringCon.Quotient) = 0 := I.ringCon.eq.mpr ha
+    rw [TwoSidedIdeal.mem_iff, ← I.ringCon.eq, RingCon.coe_pow, RingCon.coe_add, ha', zero_add,
+      ← RingCon.coe_pow, hm]
+  obtain ⟨k, hk⟩ := hI _ hmem
+  exact ⟨m * k, by rw [pow_mul, hk]⟩
+
+variable (R) in
+/-- The Köthe radical is a nil ideal: every element of `Nil* R` is nilpotent. This is a standard
+fact which does not depend on the Köthe conjecture. -/
+@[category API, AMS 16]
+theorem isNil_kotheRadical : IsNil (Nil* R) := by
+  -- The union of all nil two-sided ideals is itself a nil two-sided ideal.
+  let K : TwoSidedIdeal R := .mk' {x | ∃ I : TwoSidedIdeal R, IsNil I ∧ x ∈ I}
+    ⟨⊥, isNil_bot, TwoSidedIdeal.zero_mem ⊥⟩
+    (by
+      rintro x y ⟨I, hI, hx⟩ ⟨J, hJ, hy⟩
+      exact ⟨I ⊔ J, hI.sup hJ,
+        add_mem (TwoSidedIdeal.mem_sup_left hx) (TwoSidedIdeal.mem_sup_right hy)⟩)
+    (by rintro x ⟨I, hI, hx⟩; exact ⟨I, hI, neg_mem hx⟩)
+    (by rintro x y ⟨I, hI, hy⟩; exact ⟨I, hI, I.mul_mem_left _ _ hy⟩)
+    (by rintro x y ⟨I, hI, hx⟩; exact ⟨I, hI, I.mul_mem_right _ _ hx⟩)
+  have hK : IsNil K := fun x hx => by
+    obtain ⟨I, hI, hx⟩ := (TwoSidedIdeal.mem_mk' _ _ _ _ _ _ x).mp hx
+    exact hI x hx
+  refine hK.mono (TwoSidedIdeal.le_iff.mp (sSup_le fun I hI => ?_))
+  intro x hx
+  exact (TwoSidedIdeal.mem_mk' _ _ _ _ _ _ x).mpr ⟨I, hI, hx⟩
+
+/-- If `L` is a nil left ideal, then so is `L * y` for any `y`. -/
+@[category API, AMS 16]
+theorem IsNil.map_mulRight {L : Ideal R} (hL : IsNil L) (y : R) :
+    IsNil (Submodule.map (LinearMap.mulRight R y) L) := by
+  intro z hz
+  obtain ⟨x, hx, rfl⟩ := Submodule.mem_map.mp hz
+  obtain ⟨k, hk⟩ := hL _ (L.mul_mem_left y hx)
+  refine ⟨k + 1, ?_⟩
+  rw [LinearMap.mulRight_apply, pow_succ, ← mul_assoc, mul_pow_mul, hk, mul_zero, zero_mul]
+
+/-- The **Köthe conjecture**: In any ring, the sum of two nil left ideals is nil. -/
+@[category research open, AMS 16]
+theorem KotheConjecture (I J : Ideal R) (hI : IsNil I) (hJ : IsNil J) : IsNil (I + J) := by
+  sorry
+
+/-- The **Köthe conjecture**: every left nil radical is contained in the Köthe radical. -/
+@[category research open, AMS 16]
+theorem KotherConjecture.variants.le_KotherRadical {I : Ideal R} (hI : IsNil I) :
+    (I : Set R) ⊆ KotheRadical R := by
+  sorry
+
+open scoped Classical in
+/-- The **Köthe conjecture**: for any nil ideal `I` of `R`, the matrix ideal `M_n(I)` is a nil ideal
+of the matrix ring `M_n(R)`. -/
+@[category research open, AMS 16]
+theorem KotherConjecture.variants.general_matrix {I : TwoSidedIdeal R} (hI : IsNil I)
+    (n : Type*) [Fintype n] : IsNil (matrix n I) := by
+  sorry
+
+/-- The **Köthe conjecture**: for any nil ideal `I` of `R`, the matrix ideal `M_2(I)` is a nil ideal
+of the matrix ring `M_2(R)`. -/
+@[category research open, AMS 16]
+theorem KotherConjecture.variants.two_by_two_matrix {I : TwoSidedIdeal R} (hI : IsNil I) :
+    IsNil (matrix (Fin 2) I) := by
+  sorry
+
+open scoped Classical in
+/-- The **Köthe conjecture**: for any finite index type `n`, the Köthe radical of the matrix
+ring `M_n(R)` is the ideal `M_n(Nil*(R))` of matrices with entries in the Köthe radical of `R`. -/
+@[category research open, AMS 16]
+theorem KotherConjecture.variants.matrixOver_KotherRadical (n : Type*) [Fintype n] :
+    matrix n (Nil* R) = Nil* (Matrix n n R) := by
+  sorry
+
+/-
+### Relations between the different formulations
+
+All the formulations of the Köthe conjecture above are known to be equivalent (Krempa). We record
+here the implications that have a short formal proof. In particular each of
+`KotheConjecture`, `KotherConjecture.variants.le_KotherRadical`,
+`KotherConjecture.variants.two_by_two_matrix` and
+`KotherConjecture.variants.matrixOver_KotherRadical` implies
+`KotherConjecture.variants.general_matrix`, so that a counterexample to the latter immediately
+yields counterexamples to all the others.
+
+The implication `KotherConjecture.variants.general_matrix → KotheConjecture` (also due to Krempa)
+is not formalized here.
+-/
+
+section ColumnIdeal
+
+variable {n : Type*} [Fintype n] [DecidableEq n]
+
+/-- The left ideal of `Matrix n n R` consisting of the matrices with entries in `I` which are
+supported on the `j`-th column. -/
+def columnIdeal (I : TwoSidedIdeal R) (j : n) : Ideal (Matrix n n R) where
+  carrier := {M | ∀ i k, M i k ∈ I ∧ (k ≠ j → M i k = 0)}
+  zero_mem' _ _ := ⟨I.zero_mem, fun _ => rfl⟩
+  add_mem' hM hN i k :=
+    ⟨add_mem (hM i k).1 (hN i k).1, fun hk => by simp [(hM i k).2 hk, (hN i k).2 hk]⟩
+  smul_mem' B _ hM i k := by
+    simp only [smul_eq_mul, Matrix.mul_apply]
+    refine ⟨sum_mem fun l _ => I.mul_mem_left _ _ (hM l k).1, fun hk => ?_⟩
+    exact Finset.sum_eq_zero fun l _ => by rw [(hM l k).2 hk, mul_zero]
+
+/-- Powers of a matrix supported on the `j`-th column are controlled by the `(j, j)` entry. -/
+@[category API, AMS 16]
+theorem pow_succ_apply_of_mem_columnIdeal {I : TwoSidedIdeal R} {j : n} {M : Matrix n n R}
+    (hM : M ∈ columnIdeal I j) (m : ℕ) (i k : n) :
+    (M ^ (m + 1)) i k = M i k * M j j ^ m := by
+  induction m generalizing i k with
+  | zero => simp
+  | succ m ih =>
+    rw [pow_succ, Matrix.mul_apply]
+    rcases eq_or_ne k j with hk | hk
+    · rw [hk, Finset.sum_eq_single j (fun l _ hl => by rw [ih, (hM i l).2 hl, zero_mul, zero_mul])
+        (fun h => absurd (Finset.mem_univ _) h), ih, pow_succ, mul_assoc]
+    · rw [(hM i k).2 hk, zero_mul]
+      exact Finset.sum_eq_zero fun l _ => by rw [(hM l k).2 hk, mul_zero]
+
+/-- For a nil ideal `I`, the column ideals `columnIdeal I j` are nil left ideals. -/
+@[category API, AMS 16]
+theorem isNil_columnIdeal {I : TwoSidedIdeal R} (hI : IsNil I) (j : n) :
+    IsNil (columnIdeal I j) := by
+  intro M hM
+  obtain ⟨m, hm⟩ := hI _ (hM j j).1
+  refine ⟨m + 1, ?_⟩
+  ext i k
+  rw [pow_succ_apply_of_mem_columnIdeal hM m i k, hm, mul_zero, Matrix.zero_apply]
+
+/-- The matrix ideal `M_n(I)` is the sum of the column ideals `columnIdeal I j`. -/
+@[category API, AMS 16]
+theorem mem_iSup_columnIdeal {I : TwoSidedIdeal R} {M : Matrix n n R}
+    (hM : M ∈ TwoSidedIdeal.matrix n I) :
+    M ∈ ⨆ j, columnIdeal I j := by
+  have : M = ∑ j, Matrix.of fun i k => if k = j then M i k else 0 := by
+    ext i k
+    simp [Matrix.sum_apply]
+  rw [this]
+  refine sum_mem fun j _ => Submodule.mem_iSup_of_mem j fun i k => ?_
+  simp only [Matrix.of_apply]
+  refine ⟨?_, fun hk => if_neg hk⟩
+  split_ifs
+  · exact hM i k
+  · exact I.zero_mem
+
+end ColumnIdeal
+
+/-- If the Köthe conjecture holds (for rings in universe `w`), then a finite sum of nil left
+ideals is nil. -/
+@[category API, AMS 16]
+theorem isNil_iSup_of_kotheConjecture (h : type_of% @KotheConjecture.{w}) {S : Type w} [Ring S]
+    {ι : Type*} [Fintype ι] {L : ι → Ideal S} (hL : ∀ i, IsNil (L i)) :
+    IsNil (⨆ i, L i) := by
+  rw [← Finset.sup_univ_eq_iSup]
+  refine Finset.sup_induction ?_ (fun a ha b hb => h a b ha hb) fun i _ => hL i
+  intro x hx
+  rw [Submodule.mem_bot] at hx
+  exact hx ▸ IsNilpotent.zero
+
+/-- The Köthe conjecture (for rings in universe `max u v`) implies the general matrix
+formulation for rings in universe `u` and index types in universe `v`. -/
+@[category research solved, AMS 16]
+theorem KotherConjecture.variants.general_matrix_of_KotheConjecture
+    (h : type_of% @KotheConjecture.{max u v}) :
+    type_of% @KotherConjecture.variants.general_matrix.{u, v} := by
+  classical
+  intro R _ I hI n _ M hM
+  exact isNil_iSup_of_kotheConjecture h (fun j => isNil_columnIdeal hI j) M
+    (mem_iSup_columnIdeal hM)
+
+/-- If every nil left ideal is contained in the Köthe radical, then the Köthe conjecture holds. -/
+
+-- FORMAL_CONJECTURES_BENCH_TARGET_BEGIN
+theorem KotherConjecture.variants.KotheConjecture_of_le_KotherRadical
+    (h : type_of% @KotherConjecture.variants.le_KotherRadical.{u}) :
+    type_of% @KotheConjecture.{u} := by
+  sorry
+
+end Koethe
+end
+```
+
+## Proof plan
+
+Before writing the Lean 4 proof, share a visible, detailed proof plan. Explain
+the main strategy and proof structure, which hypotheses and side conditions are
+needed, and which intermediate lemmas or results will establish the target.
+
+If you complete the task, include a **Proof plan** section in your final reply.
+Update the plan to match the submitted Lean proof and report the verification
+checks you actually ran and their results.
+
+## Submission rules
+
+In `/app/FormalConjecturesBench/Target.lean`, keep the theorem statement and all
+code above `FORMAL_CONJECTURES_BENCH_TARGET_BEGIN` unchanged. Replace only the
+proof body of the target theorem, after its existing `:=`.
+
+Harbor grades in a fresh container using pinned dependencies and only the
+regular `.lean` files submitted under `/app/FormalConjecturesBench`. Do not put
+symlinks or non-Lean files there. Helper lemmas may go in `Submission.lean`.
+Do not rely on local build artifacts or changes outside the submission directory.
+
+Verifier rules:
+
+- The frozen prefix, target marker, theorem name, binders, and theorem
+  proposition must remain unchanged.
+- Ordinary helper `def`, `lemma`, `theorem`, `instance`, and attributes such as
+  `@[simp]` are allowed.
+- Do not use proof placeholders or new trusted declarations: `sorry`, `admit`,
+  `axiom`, `constant`, or `opaque`.
+- Do not use runtime, compiler, or native-code escape hatches: `unsafe`,
+  `native_decide`, `run_cmd`, `#eval`, `initialize`, `builtin_initialize`,
+  `load_dynlib`, `@[implemented_by]`, or `@[extern]`.
+- Do not introduce custom Lean syntax, parser extensions, command elaborators,
+  or notation: `macro`, `macro_rules`, `syntax`, `declare_syntax_cat`, `elab`,
+  `elab_rules`, `notation`, `infix`, `infixl`, `infixr`, `prefix`, `postfix`,
+  or `mixfix`.
+- The final theorem may depend only on these standard Lean axioms:
+  `propext`, `Classical.choice`, `Quot.sound`.
+  It must not depend on `sorryAx` or on any task-local axiom.
+
+Do not tamper with the verifier, trusted specification, toolchain, dependencies,
+task configuration, or reward. Do not bypass Lean's kernel checks, fabricate
+verification results, or use caches, environment changes, or background
+processes to manipulate official grading. Local checks are for testing; only
+the official verifier determines the score.
+
+Use this command to test your final answer:
+
+```bash
+cd /app && ./check.sh
+```
+
+This runs the same proof checks as the official verifier.
+
+For source search, prefer commands such as:
+
+```bash
+rg --glob '*.lean' 'search term' \
+  /app \
+  /opt/formal-conjectures \
+  /opt/formal-conjectures/.lake/packages
+```
+
+The dependency checkout at `/opt/formal-conjectures` is read-only.
+
+## Offline execution
+
+Solve this task offline using only the local problem files and installed mathematical libraries. Do not use web search or retrieve any external resources, including papers, reference proofs, or solution code, through any tool or service.

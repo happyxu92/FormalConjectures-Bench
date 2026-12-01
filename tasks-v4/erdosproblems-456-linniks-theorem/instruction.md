@@ -1,0 +1,149 @@
+Prove the Lean theorem `Erdos456.erdos_456.variants.linniks_theorem` in `/app/FormalConjecturesBench/Target.lean`.
+
+## Problem description
+
+Linnik's theorem implies that $p_n\leq n^{O(1)}$.
+
+## Lean 4 target
+
+```lean
+module
+
+public import FormalConjecturesUtil
+import FormalConjecturesBench.Submission
+
+/-!
+# Erdős Problem 456
+
+*References:*
+- [erdosproblems.com/456](https://www.erdosproblems.com/456)
+- [Er79e] Erdős, Paul, Some unconventional problems in number theory. Astérisque (1979), 73--82.
+-/
+
+@[expose] public section
+
+open Nat Filter
+open scoped Topology Asymptotics
+
+namespace Erdos456
+
+/--
+Let $p_n$ be the smallest prime $\equiv 1\pmod{n}$.
+-/
+noncomputable def p (n : ℕ) : ℕ :=
+  sInf { k | k.Prime ∧ k ≡ 1 [MOD n] }
+
+/--
+Let $m_n$ be the smallest integer such that $n\mid \phi(m_n)$.
+-/
+noncomputable def m (n : ℕ) : ℕ :=
+  sInf { k | 0 < k ∧ n ∣ totient k }
+
+open scoped Classical in
+/--
+Is it true that $m_n<p_n$ for almost all $n$?
+-/
+@[category research open, question, AMS 11]
+theorem erdos_456.parts.i :
+    Tendsto (fun N ↦ (count (fun n ↦ m n < p n) N : ℝ) / (N : ℝ)) atTop (𝓝 1) := by
+  sorry
+
+open scoped Classical in
+/--
+Does $p_n/m_n \to \infty$ for almost all $n$?
+-/
+@[category research open, question, AMS 11]
+theorem erdos_456.parts.ii :
+    ∃ A : Set ℕ, Tendsto (fun N ↦ (count (· ∈ A) N : ℝ) / (N : ℝ)) atTop (𝓝 1) ∧
+      Tendsto (fun n ↦ (p n : ℝ) / (m n : ℝ)) (atTop ⊓ 𝓟 A) atTop := by
+  sorry
+
+/--
+Are there infinitely many primes $p$ such that $p-1$ is the only $n$ for which $m_n=p$?
+-/
+@[category research open, question, AMS 11]
+theorem erdos_456.parts.iii :
+    { q | q.Prime ∧ ∀ n, m n = q ↔ n = q - 1 }.Infinite := by
+  sorry
+
+/--
+Linnik's theorem implies that $p_n\leq n^{O(1)}$.
+-/
+
+-- FORMAL_CONJECTURES_BENCH_TARGET_BEGIN
+theorem erdos_456.variants.linniks_theorem :
+    ∃ L : ℝ, (fun n ↦ (p n : ℝ)) =O[atTop] (fun n ↦ (n : ℝ) ^ L) := by
+  sorry
+
+end Erdos456
+end
+```
+
+## Proof plan
+
+Before writing the Lean 4 proof, share a visible, detailed proof plan. Explain
+the main strategy and proof structure, which hypotheses and side conditions are
+needed, and which intermediate lemmas or results will establish the target.
+
+If you complete the task, include a **Proof plan** section in your final reply.
+Update the plan to match the submitted Lean proof and report the verification
+checks you actually ran and their results.
+
+## Submission rules
+
+In `/app/FormalConjecturesBench/Target.lean`, keep the theorem statement and all
+code above `FORMAL_CONJECTURES_BENCH_TARGET_BEGIN` unchanged. Replace only the
+proof body of the target theorem, after its existing `:=`.
+
+Harbor grades in a fresh container using pinned dependencies and only the
+regular `.lean` files submitted under `/app/FormalConjecturesBench`. Do not put
+symlinks or non-Lean files there. Helper lemmas may go in `Submission.lean`.
+Do not rely on local build artifacts or changes outside the submission directory.
+
+Verifier rules:
+
+- The frozen prefix, target marker, theorem name, binders, and theorem
+  proposition must remain unchanged.
+- Ordinary helper `def`, `lemma`, `theorem`, `instance`, and attributes such as
+  `@[simp]` are allowed.
+- Do not use proof placeholders or new trusted declarations: `sorry`, `admit`,
+  `axiom`, `constant`, or `opaque`.
+- Do not use runtime, compiler, or native-code escape hatches: `unsafe`,
+  `native_decide`, `run_cmd`, `#eval`, `initialize`, `builtin_initialize`,
+  `load_dynlib`, `@[implemented_by]`, or `@[extern]`.
+- Do not introduce custom Lean syntax, parser extensions, command elaborators,
+  or notation: `macro`, `macro_rules`, `syntax`, `declare_syntax_cat`, `elab`,
+  `elab_rules`, `notation`, `infix`, `infixl`, `infixr`, `prefix`, `postfix`,
+  or `mixfix`.
+- The final theorem may depend only on these standard Lean axioms:
+  `propext`, `Classical.choice`, `Quot.sound`.
+  It must not depend on `sorryAx` or on any task-local axiom.
+
+Do not tamper with the verifier, trusted specification, toolchain, dependencies,
+task configuration, or reward. Do not bypass Lean's kernel checks, fabricate
+verification results, or use caches, environment changes, or background
+processes to manipulate official grading. Local checks are for testing; only
+the official verifier determines the score.
+
+Use this command to test your final answer:
+
+```bash
+cd /app && ./check.sh
+```
+
+This runs the same proof checks as the official verifier.
+
+For source search, prefer commands such as:
+
+```bash
+rg --glob '*.lean' 'search term' \
+  /app \
+  /opt/formal-conjectures \
+  /opt/formal-conjectures/.lake/packages
+```
+
+The dependency checkout at `/opt/formal-conjectures` is read-only.
+
+## Offline execution
+
+Solve this task offline using only the local problem files and installed mathematical libraries. Do not use web search or retrieve any external resources, including papers, reference proofs, or solution code, through any tool or service.

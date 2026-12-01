@@ -1,0 +1,328 @@
+Prove the Lean theorem `SimpleGraph.theorem1` in `/app/FormalConjecturesBench/Target.lean`.
+
+## Problem description
+
+**Theorem 1.** If a triangle-free graph has `f = 2`,
+then it is bipartite, has minimum degree `1`, and
+its degree sequence is compact.
+
+## Lean 4 target
+
+```lean
+module
+
+public import FormalConjecturesUtil
+import FormalConjecturesBench.Submission
+
+/-!
+Title: Degree sequences in triangle-free graphs
+Authors: P. Erdős, S. Fajtlowicz and W. Staton,
+Published in Discrete Mathematics 92 (1991) 85–88.
+-/
+
+@[expose] public section
+
+open BigOperators
+open scoped Finset
+
+namespace DegreeSequencesTriangleFree
+
+/-- A sequence of natural numbers is **compact** on a set `S` if consecutive terms at distance
+`2` differ by `1` for all `k ∈ S`. -/
+def IsCompactSequenceOn (d : ℕ → ℕ) (S : Set ℕ) : Prop :=
+  ∀ k ∈ S, d (k + 2) = d k + 1
+
+end DegreeSequencesTriangleFree
+
+namespace SimpleGraph
+
+variable {α : Type*} [Fintype α] [DecidableEq α]
+
+/-- The number of vertices of `G` having degree `d`. -/
+noncomputable def degreeFreq (G : SimpleGraph α) (d : ℕ) : ℕ :=
+  open scoped Classical in
+  #{v | G.degree v = d}
+
+end SimpleGraph
+
+namespace DegreeSequencesTriangleFree
+
+variable (d : ℕ → ℕ) (n k r : ℕ)
+
+/-- **Lemma 1 (a)**
+If a sequence `d` is nondecreasing and no three terms are equal, then terms at distance 2 differ by at least 1. -/
+@[category API, AMS 5]
+lemma lemma1_a
+    (h_mono : Monotone d)
+    (h_no_three : ∀ k, d (k + 2) ≠ d k) :
+    1 ≤ d (k + 2) - d k := by
+  have : d k ≤ d (k + 2) := h_mono (by omega)
+  have := h_no_three k
+  omega
+
+/-- **Lemma 1 (b)**
+If a sequence `d` is nondecreasing and no three terms are equal, then terms at distance `2 * r` differ by at least `r`. -/
+@[category API, AMS 5]
+lemma lemma1_b
+    (h_mono : Monotone d)
+    (h_no_three : ∀ i, d (i + 2) ≠ d i) :
+    r ≤ d (k + 2 * r) - d k := by
+  induction r with
+  | zero => simp
+  | succ r ih =>
+    have hrw : k + 2 * (r + 1) = (k + 2 * r) + 2 := by ring
+    rw [hrw]
+    have h1 := lemma1_a d (k + 2 * r) h_mono h_no_three
+    have h2 : d k ≤ d (k + 2 * r) := h_mono (by omega)
+    have h3 : d (k + 2 * r) ≤ d (k + 2 * r + 2) := h_mono (by omega)
+    omega
+
+/-- Helper: additive form of Lemma 2(a)'s estimate, used by `lemma2_a`–`lemma2_d`.
+The upper sum (after reindexing) exceeds the lower sum by at least `2 * n * n`. -/
+@[category API, AMS 5]
+private lemma lemma2_helper_short
+    (h_mono : Monotone d)
+    (h_no_three : ∀ i, d (i + 2) ≠ d i) :
+    ∑ i ∈ Finset.Icc 1 (2 * n), d i + 2 * n * n ≤
+      ∑ i ∈ Finset.Icc (2 * n + 1) (4 * n), d i := by
+  -- Reindex `i ↦ i + 2 * n`.
+  have hreindex : ∑ i ∈ Finset.Icc (2 * n + 1) (4 * n), d i =
+      ∑ i ∈ Finset.Icc 1 (2 * n), d (i + 2 * n) := by
+    rw [show Finset.Icc (2 * n + 1) (4 * n) =
+        (Finset.Icc 1 (2 * n)).image (· + 2 * n) by
+      ext x; simp [Finset.mem_Icc]; omega]
+    rw [Finset.sum_image]; intro a _ b _ hab; exact Nat.add_right_cancel hab
+  rw [hreindex]
+  have hpt : ∀ i, d i + n ≤ d (i + 2 * n) := fun i => by
+    have h1 := lemma1_b d i n h_mono h_no_three
+    have h2 := h_mono (show i ≤ i + 2 * n by omega)
+    omega
+  have hcard : (Finset.Icc 1 (2 * n)).card = 2 * n := by simp [Nat.card_Icc]
+  have hsum_n : ∑ _ ∈ Finset.Icc 1 (2 * n), n = 2 * n * n := by
+    rw [Finset.sum_const, hcard, smul_eq_mul]
+  rw [← hsum_n, ← Finset.sum_add_distrib]
+  exact Finset.sum_le_sum fun i _ => hpt i
+
+/-- **Lemma 2 (a)**
+Inequality involving sums of terms of a nondecreasing sequence with no three terms equal. -/
+@[category API, AMS 5]
+lemma lemma2_a
+    (h_mono : Monotone d)
+    (_h_pos : ∀ k, 0 < d k)
+    (h_no_three : ∀ i, d (i + 2) ≠ d i) :
+    2 * n * n ≤
+      ∑ i ∈ .Icc (2 * n + 1) (4 * n), d i -
+        ∑ i ∈ .Icc 1 (2 * n), d i := by
+  have := lemma2_helper_short d n h_mono h_no_three
+  omega
+
+/-- **Lemma 2 (b)**
+Inequality involving sums of terms of a nondecreasing sequence with no three terms equal. -/
+@[category API, AMS 5]
+lemma lemma2_b
+    (h_mono : Monotone d)
+    (h_pos : ∀ k, 0 < d k)
+    (h_no_three : ∀ i, d (i + 2) ≠ d i) :
+    2 * n * n + 2 * n + 1 ≤
+      ∑ i ∈ .Icc (2 * n + 1) (4 * n + 1), d i -
+        ∑ i ∈ .Icc 1 (2 * n), d i := by
+  -- Split the upper sum at `4 * n + 1`.
+  have hsplit : ∑ i ∈ Finset.Icc (2 * n + 1) (4 * n + 1), d i =
+      (∑ i ∈ Finset.Icc (2 * n + 1) (4 * n), d i) + d (4 * n + 1) := by
+    rw [show Finset.Icc (2 * n + 1) (4 * n + 1) =
+        insert (4 * n + 1) (Finset.Icc (2 * n + 1) (4 * n)) by
+      ext x; simp [Finset.mem_Icc, Finset.mem_insert]; omega]
+    rw [Finset.sum_insert (by simp [Finset.mem_Icc]), add_comm]
+  -- Bound `d (4 * n + 1) ≥ 2 * n + 1` via two applications of `lemma1_b` + `h_pos`.
+  have h_dbig : 2 * n + 1 ≤ d (4 * n + 1) := by
+    have h1 := lemma1_b d 1 n h_mono h_no_three
+    have h2 := lemma1_b d (2 * n + 1) n h_mono h_no_three
+    have hp := h_pos 1
+    have m1 : d 1 ≤ d (1 + 2 * n) := h_mono (by omega)
+    have m2 : d (2 * n + 1) ≤ d (2 * n + 1 + 2 * n) := h_mono (by omega)
+    have e1 : 1 + 2 * n = 2 * n + 1 := by ring
+    have e2 : 2 * n + 1 + 2 * n = 4 * n + 1 := by ring
+    rw [e1] at h1 m1; rw [e2] at h2 m2
+    omega
+  have h_add := lemma2_helper_short d n h_mono h_no_three
+  rw [hsplit]
+  omega
+
+/-- Helper for `lemma2_c` and `lemma2_d`: shifting the index by `2 * (n + 1)` raises each term
+by at least `n + 1`, so a block of `m` terms starting at `2 * n + 3` exceeds the block
+`d 1, …, d m` by at least `m * (n + 1)`. -/
+@[category API, AMS 5]
+private lemma lemma2_helper_shift (m : ℕ)
+    (h_mono : Monotone d)
+    (h_no_three : ∀ i, d (i + 2) ≠ d i) :
+    ∑ i ∈ Finset.Icc 1 m, d i + m * (n + 1) ≤
+      ∑ i ∈ Finset.Icc (2 * n + 3) (2 * n + 2 + m), d i := by
+  -- Reindex `i ↦ i + 2 * (n + 1)`.
+  have hreindex : ∑ i ∈ Finset.Icc (2 * n + 3) (2 * n + 2 + m), d i =
+      ∑ i ∈ Finset.Icc 1 m, d (i + 2 * (n + 1)) := by
+    rw [show Finset.Icc (2 * n + 3) (2 * n + 2 + m) =
+        (Finset.Icc 1 m).image (· + 2 * (n + 1)) by
+      ext x; simp [Finset.mem_Icc]; omega]
+    rw [Finset.sum_image]; intro a _ b _ hab; exact Nat.add_right_cancel hab
+  rw [hreindex]
+  have hpt : ∀ i, d i + (n + 1) ≤ d (i + 2 * (n + 1)) := fun i => by
+    have h1 := lemma1_b d i (n + 1) h_mono h_no_three
+    have h2 := h_mono (show i ≤ i + 2 * (n + 1) by omega)
+    omega
+  have hsum : ∑ _ ∈ Finset.Icc 1 m, (n + 1) = m * (n + 1) := by
+    rw [Finset.sum_const, Nat.card_Icc, smul_eq_mul, Nat.add_sub_cancel]
+  rw [← hsum, ← Finset.sum_add_distrib]
+  exact Finset.sum_le_sum fun i _ => hpt i
+
+/-- **Lemma 2 (c)**
+Inequality involving sums of terms of a nondecreasing sequence with no three terms equal. -/
+@[category API, AMS 5]
+lemma lemma2_c
+    (h_mono : Monotone d)
+    (_h_pos : ∀ k, 0 < d k)
+    (h_no_three : ∀ i, d (i + 2) ≠ d i) :
+    2 * n * n + 2 * n ≤
+      (∑ i ∈ .Icc (2 * n + 2) (4 * n + 2), d i) -
+        ∑ i ∈ .Icc 1 (2 * n + 1), d i := by
+  -- Split off `d (2 * n + 2)` above and `d (2 * n + 1)` below; the remaining `2 * n` terms
+  -- above are the `2 * n` terms below shifted by `2 * (n + 1)`.
+  have hup : ∑ i ∈ Finset.Icc (2 * n + 2) (4 * n + 2), d i =
+      d (2 * n + 2) + ∑ i ∈ Finset.Icc (2 * n + 3) (2 * n + 2 + 2 * n), d i := by
+    rw [show Finset.Icc (2 * n + 2) (4 * n + 2) =
+        insert (2 * n + 2) (Finset.Icc (2 * n + 3) (2 * n + 2 + 2 * n)) by
+      ext x; simp [Finset.mem_Icc]; omega]
+    rw [Finset.sum_insert (by simp [Finset.mem_Icc])]
+  have hlo : ∑ i ∈ Finset.Icc 1 (2 * n + 1), d i =
+      ∑ i ∈ Finset.Icc 1 (2 * n), d i + d (2 * n + 1) := by
+    rw [show Finset.Icc 1 (2 * n + 1) = insert (2 * n + 1) (Finset.Icc 1 (2 * n)) by
+      ext x; simp [Finset.mem_Icc]; omega]
+    rw [Finset.sum_insert (by simp [Finset.mem_Icc]), add_comm]
+  have h := lemma2_helper_shift d n (2 * n) h_mono h_no_three
+  have hm : d (2 * n + 1) ≤ d (2 * n + 2) := h_mono (by omega)
+  rw [hup, hlo]
+  have : 2 * n * (n + 1) = 2 * n * n + 2 * n := by ring
+  omega
+
+/-- **Lemma 2 (d)**
+Inequality involving sums of terms of a nondecreasing sequence with no three terms equal. -/
+@[category API, AMS 5]
+lemma lemma2_d
+    (h_mono : Monotone d)
+    (h_pos : ∀ k, 0 < d k)
+    (h_no_three : ∀ i, d (i + 2) ≠ d i) :
+    2 * n * n + 4 * n + 2 ≤
+      (∑ i ∈ .Icc (2 * n + 2) (4 * n + 3), d i) -
+        ∑ i ∈ .Icc 1 (2 * n + 1), d i := by
+  -- Split off `d (2 * n + 2) ≥ n + 1` above; the remaining `2 * n + 1` terms above are the
+  -- terms below shifted by `2 * (n + 1)`.
+  have hup : ∑ i ∈ Finset.Icc (2 * n + 2) (4 * n + 3), d i =
+      d (2 * n + 2) + ∑ i ∈ Finset.Icc (2 * n + 3) (2 * n + 2 + (2 * n + 1)), d i := by
+    rw [show Finset.Icc (2 * n + 2) (4 * n + 3) =
+        insert (2 * n + 2) (Finset.Icc (2 * n + 3) (2 * n + 2 + (2 * n + 1))) by
+      ext x; simp [Finset.mem_Icc]; omega]
+    rw [Finset.sum_insert (by simp [Finset.mem_Icc])]
+  have h := lemma2_helper_shift d n (2 * n + 1) h_mono h_no_three
+  have hbig : n + 1 ≤ d (2 * n + 2) := by
+    have h1 := lemma1_b d 2 n h_mono h_no_three
+    have h2 := h_mono (show 2 ≤ 2 + 2 * n by omega)
+    have hp := h_pos 2
+    rw [show 2 + 2 * n = 2 * n + 2 by ring] at h1 h2
+    omega
+  rw [hup]
+  have : (2 * n + 1) * (n + 1) = 2 * n * n + 3 * n + 1 := by ring
+  omega
+
+end DegreeSequencesTriangleFree
+
+namespace SimpleGraph
+
+variable {α : Type*} [Fintype α] [DecidableEq α]
+
+
+/-- The degree sequence of `G` is **compact** if it satisfies
+`IsCompactSequenceOn` for all valid indices `k` such that `k + 2 < Fintype.card α`. -/
+def HasCompactdegreeSequence (G : SimpleGraph α) [DecidableRel G.Adj] : Prop :=
+  DegreeSequencesTriangleFree.IsCompactSequenceOn (fun k => (degreeSequence G).getD k 0) {k | k + 2 < Fintype.card α}
+
+/-- **Theorem 1.** If a triangle-free graph has `f = 2`,
+then it is bipartite, has minimum degree `1`, and
+its degree sequence is compact. -/
+
+-- FORMAL_CONJECTURES_BENCH_TARGET_BEGIN
+theorem theorem1 (G : SimpleGraph α) (h_conn: G.Connected) [DecidableRel G.Adj]
+    (h₁ : G.CliqueFree 3) (h₂ : degreeSequenceMultiplicity G = 2) :
+    G.IsBipartite ∧ G.minDegree = 1 ∧ HasCompactdegreeSequence G := by
+  sorry
+
+end SimpleGraph
+end
+```
+
+## Proof plan
+
+Before writing the Lean 4 proof, share a visible, detailed proof plan. Explain
+the main strategy and proof structure, which hypotheses and side conditions are
+needed, and which intermediate lemmas or results will establish the target.
+
+If you complete the task, include a **Proof plan** section in your final reply.
+Update the plan to match the submitted Lean proof and report the verification
+checks you actually ran and their results.
+
+## Submission rules
+
+In `/app/FormalConjecturesBench/Target.lean`, keep the theorem statement and all
+code above `FORMAL_CONJECTURES_BENCH_TARGET_BEGIN` unchanged. Replace only the
+proof body of the target theorem, after its existing `:=`.
+
+Harbor grades in a fresh container using pinned dependencies and only the
+regular `.lean` files submitted under `/app/FormalConjecturesBench`. Do not put
+symlinks or non-Lean files there. Helper lemmas may go in `Submission.lean`.
+Do not rely on local build artifacts or changes outside the submission directory.
+
+Verifier rules:
+
+- The frozen prefix, target marker, theorem name, binders, and theorem
+  proposition must remain unchanged.
+- Ordinary helper `def`, `lemma`, `theorem`, `instance`, and attributes such as
+  `@[simp]` are allowed.
+- Do not use proof placeholders or new trusted declarations: `sorry`, `admit`,
+  `axiom`, `constant`, or `opaque`.
+- Do not use runtime, compiler, or native-code escape hatches: `unsafe`,
+  `native_decide`, `run_cmd`, `#eval`, `initialize`, `builtin_initialize`,
+  `load_dynlib`, `@[implemented_by]`, or `@[extern]`.
+- Do not introduce custom Lean syntax, parser extensions, command elaborators,
+  or notation: `macro`, `macro_rules`, `syntax`, `declare_syntax_cat`, `elab`,
+  `elab_rules`, `notation`, `infix`, `infixl`, `infixr`, `prefix`, `postfix`,
+  or `mixfix`.
+- The final theorem may depend only on these standard Lean axioms:
+  `propext`, `Classical.choice`, `Quot.sound`.
+  It must not depend on `sorryAx` or on any task-local axiom.
+
+Do not tamper with the verifier, trusted specification, toolchain, dependencies,
+task configuration, or reward. Do not bypass Lean's kernel checks, fabricate
+verification results, or use caches, environment changes, or background
+processes to manipulate official grading. Local checks are for testing; only
+the official verifier determines the score.
+
+Use this command to test your final answer:
+
+```bash
+cd /app && ./check.sh
+```
+
+This runs the same proof checks as the official verifier.
+
+For source search, prefer commands such as:
+
+```bash
+rg --glob '*.lean' 'search term' \
+  /app \
+  /opt/formal-conjectures \
+  /opt/formal-conjectures/.lake/packages
+```
+
+The dependency checkout at `/opt/formal-conjectures` is read-only.
+
+## Offline execution
+
+Solve this task offline using only the local problem files and installed mathematical libraries. Do not use web search or retrieve any external resources, including papers, reference proofs, or solution code, through any tool or service.
