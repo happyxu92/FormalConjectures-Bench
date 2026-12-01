@@ -1,0 +1,32 @@
+generators/templates/task.toml.tmpl
+  s_3cbc0f99b48780::t_4ed1d4ed836d22 38-39
+generators/templates/instruction.md.tmpl
+  s_3cbc0f99b48780::t_2d45c644ccac61 54-57
+generators/test_generate_tasks.py
+  s_3cbc0f99b48780::t_4184e6b4a8f87a 94-111
+generators/generate_tasks.py
+  s_3cbc0f99b48780::t_1ce3308cbfb0d6 895,897-898
+generators/README.md
+  s_3cbc0f99b48780::t_1ad2df3909d815 19-28,38-51
+  s_3cbc0f99b48780::t_0eae5fc7d3f400 29-37,99-100,102-106
+  s_3cbc0f99b48780::t_038fe993cd4065 52
+README.md
+  s_3cbc0f99b48780::t_f2c57513b27533 219-220
+  s_3cbc0f99b48780::t_583d595e3e8d15 221
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "41bc94d4302f1c017001950d1f47a939bff072a6",
+  "prompts": {},
+  "sessions": {
+    "s_3cbc0f99b48780": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "01a22f69-575e-70a5-b868-0a65cdff0f07",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "xuhuan <weihuan.xh@antgroup.com>"
+    }
+  }
+}
