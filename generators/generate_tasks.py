@@ -24,7 +24,6 @@ TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
 TARGET_MARKER = "-- FORMAL_CONJECTURES_BENCH_TARGET_BEGIN"
 EDITABLE_REL = "FormalConjecturesBench"
 MAX_DIFF_LINES = 200
-EXPECTED_THEOREM_NAME = "formal_conjectures_bench_expected_type"
 REFUTATION_STATEMENT_NAME = "formal_conjectures_bench_statement"
 REFUTATION_THEOREM_NAME = "formal_conjectures_bench_refutation"
 ALLOWED_AXIOMS = ["propext", "Classical.choice", "Quot.sound"]
@@ -434,11 +433,6 @@ def split_theorem_header(header: str) -> tuple[str, str]:
     return match.group(2), match.group(3)
 
 
-def renamed_theorem_header(header: str, new_name: str) -> str:
-    match = declaration_header_match(header)
-    return f"{match.group(1)}{new_name}{match.group(3)}"
-
-
 def theorem_binders_and_result(header: str) -> tuple[str, str]:
     _, rest = split_theorem_header(header)
     colon = top_level_type_colon(rest)
@@ -718,65 +712,6 @@ def matching_paren(text: str, start: int) -> int:
     raise ValueError(f"Unbalanced parenthesized binder in: {text[start:start+80]!r}")
 
 
-def explicit_binder_names(header: str) -> list[str]:
-    _, rest = split_theorem_header(header)
-    binders = rest[: top_level_type_colon(rest)]
-    names: list[str] = []
-    idx = 0
-    while idx < len(binders):
-        if binders[idx] != "(":
-            idx += 1
-            continue
-        end = matching_paren(binders, idx)
-        body = binders[idx + 1 : end]
-        try:
-            colon = top_level_type_colon(body)
-        except ValueError:
-            colon = len(body)
-        names_part = body[:colon]
-        for name in re.findall(r"[^\W\d][\w']*|_", names_part, flags=re.UNICODE):
-            if name != "_":
-                names.append(name)
-        idx = end + 1
-    return names
-
-
-def namespace_block(namespaces: list[str]) -> tuple[str, str]:
-    opening = "\n".join(f"namespace {name}" for name in namespaces)
-    closing = "\n".join(f"end {name}" for name in reversed(namespaces))
-    return opening, closing
-
-
-def open_context(lines: list[str], *, modern: bool = False) -> str:
-    """Replay source header context needed to elaborate copied theorem headers."""
-    stripper = LeanCommentStripper()
-    result: list[str] = []
-    seen: set[str] = set()
-    scoped: list[str] = []
-    for raw in lines:
-        code = stripper.strip_line(raw).rstrip()
-        stripped = code.lstrip()
-        if modern:
-            if not stripped or code != stripped:
-                continue
-            if stripped.startswith("open ") and stripped.endswith(" in"):
-                scoped.append(stripped.removesuffix(" in"))
-                continue
-            if stripped.startswith("set_option ") and stripped.endswith(" in"):
-                continue
-            scoped.clear()
-        if not (
-            stripped.startswith("open ")
-            or re.match(r"^(?:local\s+|scoped\s+)?notation\b", stripped)
-        ):
-            continue
-        line = code if modern else raw.rstrip()
-        if line not in seen:
-            result.append(line)
-            seen.add(line)
-    return "\n".join([*result, *scoped])
-
-
 def instance_source_file(source_root: Path, workspace_root: Path, instance: dict) -> Path:
     if instance.get("source_origin") == "local":
         return workspace_root / instance["source_file"]
@@ -788,7 +723,6 @@ class TaskTarget:
     text: str
     frozen_prefix: str
     header: str
-    open_context: str
     docstring: str
 
 
@@ -842,7 +776,6 @@ def target_source(
         text=generated,
         frozen_prefix=generated.split(TARGET_MARKER, 1)[0],
         header=header,
-        open_context=open_context(prefix_lines, modern=modern_checkout(source_root)),
         docstring=docstring,
     )
 
@@ -1088,9 +1021,6 @@ def generate_task(
         target.docstring or instance.get("task_description") or "No natural-language problem description is available."
     )
     allow_internet = task_allows_internet(instance, bucket)
-    namespace_open, namespace_close = namespace_block(instance.get("namespace", []))
-    expected_theorem_args = explicit_binder_names(header)
-    expected_theorem_qualified_name = ".".join([*instance.get("namespace", []), EXPECTED_THEOREM_NAME])
 
     values = {
         "canary": CANARY,
@@ -1111,15 +1041,6 @@ def generate_task(
         "allowed_axioms_text": ", ".join(f"`{name}`" for name in ALLOWED_AXIOMS),
         "expected_prefix_sha256": sha256_text(target.frozen_prefix),
         "expected_header_literal": repr(header),
-        "expected_theorem_header": renamed_theorem_header(header, EXPECTED_THEOREM_NAME),
-        "expected_theorem_name": EXPECTED_THEOREM_NAME,
-        "expected_theorem_qualified_name": expected_theorem_qualified_name,
-        "expected_theorem_application_args": (
-            " " + " ".join(expected_theorem_args) if expected_theorem_args else ""
-        ),
-        "open_context": f"{target.open_context}\n\n" if target.open_context else "",
-        "namespace_open": namespace_open,
-        "namespace_close": namespace_close,
         "target_marker_json": json.dumps(TARGET_MARKER),
         "editable_rel": EDITABLE_REL,
         "support_import": support_import,
@@ -1131,10 +1052,6 @@ def generate_task(
         "prune_problem_sources": (
             "rm -rf /opt/formal-conjectures/FormalConjectures" if modern
             else "find /opt/formal-conjectures/FormalConjectures -maxdepth 1 -type d -name '*Problems' -prune -exec rm -rf {} +"
-        ),
-        "golden_smoke_test": (
-            " && \\\n    lake env lean /opt/formal-conjectures-bench-checker/GoldenCheck.lean"
-            if modern else ""
         ),
         "oracle_status": oracle_status,
         "allow_internet": str(allow_internet).lower(),
@@ -1158,7 +1075,6 @@ def generate_task(
     write(task_dir / "environment" / "data" / "FormalConjecturesBench" / "Target.lean", target.text)
     write(task_dir / "environment" / "data" / "check.sh", render_template("check.sh.tmpl", values), executable=True)
     write(task_dir / "environment" / "data" / "checker" / "test_target.py", render_template("test_target.py.tmpl", values))
-    write(task_dir / "environment" / "data" / "checker" / "GoldenCheck.lean", render_template("GoldenCheck.lean.tmpl", values))
     write(task_dir / "environment" / "data" / "checker" / "KernelCheck.lean", render_template("KernelCheck.lean.tmpl", values))
     write(task_dir / "environment" / "data" / "checker" / "golden_env" / "lakefile.toml", render_template("lakefile.toml.tmpl", values))
     write(task_dir / "environment" / "data" / "checker" / "golden_env" / "lake-manifest.json", bench_lake_manifest(source_root))
@@ -1172,7 +1088,6 @@ def generate_task(
             shutil.copy2(oracle_file, task_dir / "solution" / oracle_file.name)
     write(task_dir / "tests" / "test.sh", render_template("test.sh.tmpl", values), executable=True)
     write(task_dir / "tests" / "test_target.py", render_template("test_target.py.tmpl", values))
-    write(task_dir / "tests" / "GoldenCheck.lean", render_template("GoldenCheck.lean.tmpl", values))
     write(task_dir / "tests" / "KernelCheck.lean", render_template("KernelCheck.lean.tmpl", values))
     write(task_dir / "tests" / "golden_env" / "lakefile.toml", render_template("lakefile.toml.tmpl", values))
     write(task_dir / "tests" / "golden_env" / "lake-manifest.json", bench_lake_manifest(source_root))

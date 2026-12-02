@@ -21,6 +21,14 @@ fail the Docker build.
 Newest first. Previously exported task bundles must be regenerated to pick up
 these changes.
 
+- **`16ecffec6` — remove `GoldenCheck.lean` from exports.** The generator no
+  longer emits `GoldenCheck.lean` in either the agent checker or `tests/`, and
+  the agent image no longer runs it at build time. The image still runs
+  `lake build +FormalConjecturesBench.Target` as `ubuntu`. Both the official
+  verifier and local `./check.sh` still use `KernelCheck.lean` with the
+  precompiled trusted theorem type. All 3,055 existing `tasks-v4/` tasks were
+  regenerated; older task bundles were left unchanged because their checkers
+  can still depend on `GoldenCheck.lean`.
 - **Visible proof plan.** Generated `instruction.md` files ask the agent to
   share a proof plan before writing Lean code and, on completion, include the
   plan in its final reply alongside the actual verification results. This

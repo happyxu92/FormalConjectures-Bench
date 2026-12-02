@@ -11,7 +11,7 @@ from subprocess import CompletedProcess
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from generate_tasks import TARGET_MARKER, add_submission_import, generate_task, open_context, render_template, required_closers
+from generate_tasks import TARGET_MARKER, add_submission_import, generate_task, render_template, required_closers
 
 
 class LeanModuleTests(unittest.TestCase):
@@ -38,16 +38,6 @@ class LeanModuleTests(unittest.TestCase):
 
     def test_target_closes_public_section(self):
         self.assertEqual(required_closers(["@[expose] public section", "namespace Demo"]), ["end Demo", "end"])
-
-    def test_golden_context_retains_only_relevant_scoped_opens(self):
-        self.assertEqual(
-            open_context(
-                ["open Nat", "open Unrelated in", "theorem previous : True := by", "  open Local in",
-                 "  trivial", "open Fixture in", "/-- Target statement. -/"],
-                modern=True,
-            ),
-            "open Nat\nopen Fixture",
-        )
 
     def test_legacy_submission_template_does_not_change(self):
         task = Path(__file__).resolve().parent.parent / "tasks/erdosproblems-26-erdos-26"
@@ -271,6 +261,15 @@ class KernelCheckTests(unittest.TestCase):
             self.assertIn("COPY . /tests/", dockerfile)
             self.assertIn("cp -a /tests/golden_env /opt/formal-conjectures-bench-spec", dockerfile)
             self.assertNotIn("COPY data/", dockerfile)
+
+    def test_exports_omit_golden_check_in_both_module_modes(self):
+        for modern, prefix in [(False, "import Lean"), (True, "module\npublic import FormalConjecturesUtil")]:
+            with self.subTest(modern=modern), TemporaryDirectory() as directory:
+                task = generate_fixture_task(Path(directory), prefix, modern=modern)
+                self.assertEqual(list(task.rglob("GoldenCheck.lean")), [])
+                for rel in ("environment/Dockerfile", "tests/Dockerfile", "environment/data/check.sh",
+                            "environment/data/checker/test_target.py", "tests/test_target.py"):
+                    self.assertNotIn("GoldenCheck.lean", (task / rel).read_text(encoding="utf-8"), rel)
 
     def test_artifact_rebuild_copies_only_submitted_lean_sources(self):
         with TemporaryDirectory() as directory:
@@ -497,10 +496,7 @@ meta import all FormalConjectures.ErdosProblems.«961»
         self.assertLess(dockerfile.index(build), dockerfile.index("RUN rm -rf /opt/formal-conjectures/FormalConjectures"))
         self.assertEqual(dockerfile.count("RUN lake build +FormalConjecturesBench.Target"), 1)
         self.assertIn("USER ubuntu\n", dockerfile)
-        self.assertTrue(dockerfile.endswith(
-            "RUN lake build +FormalConjecturesBench.Target && \\\n"
-            "    lake env lean /opt/formal-conjectures-bench-checker/GoldenCheck.lean\n"
-        ))
+        self.assertTrue(dockerfile.endswith("RUN lake build +FormalConjecturesBench.Target\n"))
 
 
 if __name__ == "__main__":
